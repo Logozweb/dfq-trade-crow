@@ -45,11 +45,17 @@ app.use((req, res, next) => {
   res.sendFile(path.join(fs.existsSync(distDir) ? distDir : rootDir, 'index.html'));
 });
 
-const server = app.listen(PORT, '0.0.0.0', () => {
+if (typeof PhusionPassenger !== 'undefined') {
+  PhusionPassenger.configure({ autoInstall: false });
+}
+
+const listenTarget = (typeof PhusionPassenger !== 'undefined') ? 'passenger' : (process.env.PORT || 5000);
+
+const server = app.listen(listenTarget, () => {
   console.log(`====================================================`);
-  console.log(`🚀 DFQ Trade Escrow Standalone Server is running!`);
-  console.log(`   URL: http://localhost:${PORT}`);
-  console.log(`   API: http://localhost:${PORT}/api/items`);
+  console.log(`🚀 DFQ Trade Escrow Server is running!`);
+  console.log(`   Target: ${listenTarget}`);
+  console.log(`   API: /api/items`);
   console.log(`====================================================`);
 });
 
