@@ -410,18 +410,24 @@ function handleReferralInfo(req, res) {
 
 function saveBase64Doc(dataUrl, userId, prefix) {
   if (!dataUrl || typeof dataUrl !== 'string') return null;
-  const matches = dataUrl.match(/^data:([a-zA-Z0-9/+-]+);base64,(.+)$/);
-  if (!matches) return null;
-  const mime = (matches[1] || '').toLowerCase();
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) return null;
+  const meta = dataUrl.slice(0, commaIdx).toLowerCase();
+  const rawData = dataUrl.slice(commaIdx + 1);
+
   let ext = 'jpg';
-  if (mime.includes('png')) ext = 'png';
-  else if (mime.includes('pdf')) ext = 'pdf';
-  else if (mime.includes('webp')) ext = 'webp';
-  else if (mime.includes('gif')) ext = 'gif';
-  else if (mime.includes('jpeg')) ext = 'jpg';
+  if (meta.includes('png')) ext = 'png';
+  else if (meta.includes('pdf')) ext = 'pdf';
+  else if (meta.includes('webp')) ext = 'webp';
+  else if (meta.includes('gif')) ext = 'gif';
+  else if (meta.includes('jpeg')) ext = 'jpg';
+
   const filename = `${prefix}_${userId}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
   try {
-    fs.writeFileSync(path.join(UPLOAD_DIR, filename), Buffer.from(matches[2], 'base64'));
+    if (!fs.existsSync(UPLOAD_DIR)) {
+      fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+    }
+    fs.writeFileSync(path.join(UPLOAD_DIR, filename), Buffer.from(rawData, 'base64'));
     return 'uploads/' + filename;
   } catch (fErr) {
     console.error(`[KYC Upload Error - ${prefix}]`, fErr);
@@ -523,7 +529,6 @@ function handleKycSubmit(req, res) {
     console.error('[KYC Submit Exception]', err);
     return sendJson(res, false, `Verification processing error: ${err.message}`, {}, 500);
   }
-}
 }
 
 function handleKycStatus(req, res) {

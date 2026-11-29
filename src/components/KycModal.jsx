@@ -85,7 +85,7 @@ export default function KycModal({ user, onClose, onSuccess }) {
     reader.onload = (ev) => {
       const img = new Image();
       img.onload = () => {
-        const MAX_DIM = 1600;
+        const MAX_DIM = 1200;
         let width = img.width;
         let height = img.height;
         if (width > MAX_DIM || height > MAX_DIM) {
@@ -102,7 +102,7 @@ export default function KycModal({ user, onClose, onSuccess }) {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, width, height);
-        setter(canvas.toDataURL('image/jpeg', 0.85));
+        setter(canvas.toDataURL('image/jpeg', 0.75));
       };
       img.onerror = () => setter(ev.target.result);
       img.src = ev.target.result;
