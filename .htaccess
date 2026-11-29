@@ -1,31 +1,9 @@
-# DFQ Trade Crow - cPanel / Apache Configuration
+# DFQ Trade Crow - Pure Node.js cPanel Configuration
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
 
-  # Pass Authorization header through to PHP (critical for cPanel FastCGI / LiteSpeed)
+  # Pass Authorization header through to Node.js application
   RewriteCond %{HTTP:Authorization} ^(.*)
   RewriteRule .* - [e=HTTP_AUTHORIZATION:%1]
-
-  # Route /api/auth/* to /api/auth.php?action=*
-  RewriteRule ^api/auth/login/?$ api/auth.php?action=login [QSA,L]
-  RewriteRule ^api/auth/register/?$ api/auth.php?action=register [QSA,L]
-  RewriteRule ^api/auth/me/?$ api/auth.php?action=me [QSA,L]
-  RewriteRule ^api/auth/logout/?$ api/auth.php?action=logout [QSA,L]
-  RewriteRule ^api/auth/referral-info/?$ api/auth.php?action=referral_info [QSA,L]
-
-  # Route /api/kyc/* to /api/kyc.php?action=*
-  RewriteRule ^api/kyc/submit/?$ api/kyc.php?action=submit [QSA,L]
-  RewriteRule ^api/kyc/status/?$ api/kyc.php?action=status [QSA,L]
-  RewriteRule ^api/kyc/verify/?$ api/kyc.php?action=verify [QSA,L]
-  RewriteRule ^api/kyc/admin/queue/?$ api/kyc.php?action=admin_queue [QSA,L]
-  RewriteRule ^api/kyc/admin/review/?$ api/kyc.php?action=admin_review [QSA,L]
-
-  # Route /api/items to /api/items.php
-  RewriteRule ^api/items/?$ api/items.php [QSA,L]
-  RewriteRule ^api/items/(.*)$ api/items.php?action=$1 [QSA,L]
-
-  # Route /api/offers to /api/offers.php
-  RewriteRule ^api/offers/?$ api/offers.php [QSA,L]
-  RewriteRule ^api/offers/(.*)$ api/offers.php?action=$1 [QSA,L]
 </IfModule>

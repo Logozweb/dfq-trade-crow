@@ -31,16 +31,19 @@ export default function SwapModal({ targetItem, user, onClose, onSuccess }) {
     const s2 = setTimeout(() => setSubmitStep(3), 2800);
 
     try {
-      const fetchPromise = fetch('/api/offers.php?action=create', {
+      const offerPayload = JSON.stringify({
+        item_id: targetItem.id,
+        offered_item: offeredItem.trim(),
+        cash_topup: cashTopup,
+        note: note.trim()
+      });
+
+      const fetchPromise = fetch('/api/offers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          item_id: targetItem.id,
-          offered_item: offeredItem.trim(),
-          cash_topup: cashTopup,
-          note: note.trim()
-        })
-      });
+        credentials: 'include',
+        body: offerPayload
+      }).then(r => (!r.ok ? fetch('/api/offers.php?action=create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: offerPayload }) : r));
 
       // 4.5-second processing sequence
       const [res] = await Promise.all([

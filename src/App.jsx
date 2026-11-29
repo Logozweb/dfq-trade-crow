@@ -149,13 +149,13 @@ export default function App() {
       }
     } catch (_) {}
 
-    fetch('/api/auth.php?action=me', {
+    fetch('/api/auth/me', {
       headers: authHeader,
       credentials: 'include'
     })
       .then(r => {
         if (!r.ok) {
-          return fetch('/api/auth/me', {
+          return fetch('/api/auth.php?action=me', {
             headers: authHeader,
             credentials: 'include'
           }).catch(() => r);
@@ -1450,7 +1450,8 @@ export default function App() {
                 const clientCheck = inspectHardwareSerialClient(q);
 
                 // Query API in background
-                const fetchPromise = fetch(`/api/items.php?action=check_serial&serial=${encodeURIComponent(q)}`)
+                const fetchPromise = fetch(`/api/items/check_serial?serial=${encodeURIComponent(q)}`)
+                  .catch(() => fetch(`/api/items.php?action=check_serial&serial=${encodeURIComponent(q)}`))
                   .then(r => r.json())
                   .catch(() => null);
 

@@ -32,15 +32,15 @@ export default function KycModal({ user, onClose, onSuccess }) {
   useEffect(() => {
     let isMounted = true;
     const authHeaders = user?.id ? { 'Authorization': `Bearer ${user.id}:${user.email || ''}` } : {};
-    const statusQuery = user?.id ? `&user_id=${encodeURIComponent(user.id)}&email=${encodeURIComponent(user.email || '')}` : '';
+    const statusQuery = user?.id ? `?user_id=${encodeURIComponent(user.id)}&email=${encodeURIComponent(user.email || '')}` : '';
 
-    fetch(`/api/kyc.php?action=status${statusQuery}`, {
+    fetch(`/api/kyc/status${statusQuery}`, {
       headers: authHeaders,
       credentials: 'include'
     })
       .then(r => {
         if (!r.ok) {
-          return fetch(`/api/kyc/status${user?.id ? `?user_id=${encodeURIComponent(user.id)}` : ''}`, {
+          return fetch(`/api/kyc.php?action=status${user?.id ? `&user_id=${encodeURIComponent(user.id)}&email=${encodeURIComponent(user.email || '')}` : ''}`, {
             headers: authHeaders,
             credentials: 'include'
           }).catch(() => r);
@@ -203,30 +203,26 @@ export default function KycModal({ user, onClose, onSuccess }) {
       const executeSubmit = async () => {
         let response;
         try {
-          response = await fetch('/api/kyc.php?action=submit', {
+          response = await fetch('/api/kyc/submit', {
             method: 'POST',
             headers: requestHeaders,
             credentials: 'include',
             body: submitPayload
           });
-        } catch (_) {
-          // Network failure on php endpoint, proceed to fallback
-        }
+        } catch (_) {}
 
         if (!response || !response.ok) {
           try {
-            const nodeResponse = await fetch('/api/kyc/submit', {
+            const fallback = await fetch('/api/kyc.php?action=submit', {
               method: 'POST',
               headers: requestHeaders,
               credentials: 'include',
               body: submitPayload
             });
-            if (nodeResponse.ok || !response) {
-              response = nodeResponse;
+            if (fallback.ok || !response) {
+              response = fallback;
             }
-          } catch (_) {
-            // Keep original response if fallback fails as well
-          }
+          } catch (_) {}
         }
         return response;
       };

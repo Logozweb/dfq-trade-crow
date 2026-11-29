@@ -44,7 +44,8 @@ export default function PostWizardModal({ user, onClose, onSuccess }) {
     const clientCheck = inspectHardwareSerialClient(q);
 
     // Fetch database records in background
-    const fetchPromise = fetch(`/api/items.php?action=check_serial&serial=${encodeURIComponent(q)}`)
+    const fetchPromise = fetch(`/api/items/check_serial?serial=${encodeURIComponent(q)}`)
+      .catch(() => fetch(`/api/items.php?action=check_serial&serial=${encodeURIComponent(q)}`))
       .then(r => r.json())
       .catch(() => null);
 
@@ -151,10 +152,11 @@ export default function PostWizardModal({ user, onClose, onSuccess }) {
     const s2 = setTimeout(() => setSubmittingStep(3), 2800);
 
     try {
-      const fetchPromise = fetch('/api/items.php?action=create', {
+      const fetchPromise = fetch('/api/items', {
         method: 'POST',
+        credentials: 'include',
         body: formData
-      });
+      }).then(r => (!r.ok ? fetch('/api/items.php?action=create', { method: 'POST', credentials: 'include', body: formData }) : r));
 
       // Give 4.5s processing window for high trust animation
       const [res] = await Promise.all([

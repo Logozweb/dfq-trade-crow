@@ -40,9 +40,18 @@ export default function TradeDeskView({ user, onOpenChat, onOpenAuth, onOpenPost
 
     setLoading(true);
     Promise.all([
-      fetch('/api/offers.php?action=incoming').then(r => r.json()).catch(() => ({ offers: [] })),
-      fetch('/api/offers.php?action=outgoing').then(r => r.json()).catch(() => ({ offers: [] })),
-      fetch('/api/items.php?action=my_items').then(r => r.json()).catch(() => ({ items: [] }))
+      fetch('/api/offers/incoming', { credentials: 'include' })
+        .then(r => (!r.ok ? fetch('/api/offers.php?action=incoming', { credentials: 'include' }) : r))
+        .then(r => r.json())
+        .catch(() => ({ offers: [] })),
+      fetch('/api/offers/outgoing', { credentials: 'include' })
+        .then(r => (!r.ok ? fetch('/api/offers.php?action=outgoing', { credentials: 'include' }) : r))
+        .then(r => r.json())
+        .catch(() => ({ offers: [] })),
+      fetch('/api/items/my', { credentials: 'include' })
+        .then(r => (!r.ok ? fetch('/api/items.php?action=my_items', { credentials: 'include' }) : r))
+        .then(r => r.json())
+        .catch(() => ({ items: [] }))
     ]).then(([inc, out, my]) => {
       setIncomingOffers(inc.offers || []);
       setOutgoingOffers(out.offers || []);
@@ -117,11 +126,13 @@ export default function TradeDeskView({ user, onOpenChat, onOpenAuth, onOpenPost
 
   const handleRespond = async (offerId, decision, reason = '') => {
     try {
-      const res = await fetch('/api/offers.php?action=respond', {
+      const respondPayload = JSON.stringify({ offer_id: offerId, decision, decline_reason: reason });
+      const res = await fetch('/api/offers/respond', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ offer_id: offerId, decision, decline_reason: reason })
-      });
+        credentials: 'include',
+        body: respondPayload
+      }).then(r => (!r.ok ? fetch('/api/offers.php?action=respond', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: respondPayload }) : r));
       const data = await res.json();
       if (data.success) {
         setToastMsg(data.message || 'Updated offer status.');

@@ -57,7 +57,7 @@ export default function AuthModal({ initialMode = 'login', onClose, onSuccess })
       try {
         let res;
         try {
-          res = await fetch('/api/auth.php?action=login', {
+          res = await fetch('/api/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
@@ -67,7 +67,7 @@ export default function AuthModal({ initialMode = 'login', onClose, onSuccess })
 
         if (!res || !res.ok) {
           try {
-            const fallback = await fetch('/api/auth/login', {
+            const fallback = await fetch('/api/auth.php?action=login', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               credentials: 'include',
@@ -107,7 +107,7 @@ export default function AuthModal({ initialMode = 'login', onClose, onSuccess })
     try {
       let res;
       try {
-        res = await fetch('/api/auth.php?action=register', {
+        res = await fetch('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
@@ -117,7 +117,7 @@ export default function AuthModal({ initialMode = 'login', onClose, onSuccess })
 
       if (!res || !res.ok) {
         try {
-          const fallback = await fetch('/api/auth/register', {
+          const fallback = await fetch('/api/auth.php?action=register', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',

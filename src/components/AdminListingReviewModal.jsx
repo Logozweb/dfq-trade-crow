@@ -45,7 +45,8 @@ export default function AdminListingReviewModal({
       summary: clientCheck.valid ? `Authentic ${clientCheck.type} Checksum Passed` : clientCheck.error,
       details: clientCheck
     });
-    fetch(`/api/items.php?action=check_serial&serial=${encodeURIComponent(item.serial_imei)}`)
+    fetch(`/api/items/check_serial?serial=${encodeURIComponent(item.serial_imei)}`)
+      .catch(() => fetch(`/api/items.php?action=check_serial&serial=${encodeURIComponent(item.serial_imei)}`))
       .then(r => r.json())
       .then(data => {
         if (data && (data.success || data.type)) {
