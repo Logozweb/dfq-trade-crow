@@ -12,6 +12,13 @@ CREATE TABLE IF NOT EXISTS users (
     referred_by INT DEFAULT NULL,
     spotlight_credits INT NOT NULL DEFAULT 0,
     is_admin TINYINT(1) NOT NULL DEFAULT 0,
+    kyc_tier INT NOT NULL DEFAULT 1,
+    kyc_status VARCHAR(50) NOT NULL DEFAULT 'unverified',
+    nin_bvn VARCHAR(100) DEFAULT NULL,
+    business_name VARCHAR(200) DEFAULT NULL,
+    business_address TEXT DEFAULT NULL,
+    is_blocked TINYINT(1) NOT NULL DEFAULT 0,
+    blocked_reason VARCHAR(255) DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
@@ -74,6 +81,42 @@ CREATE TABLE IF NOT EXISTS wishlists (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
     keyword VARCHAR(100) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS notifications (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    title VARCHAR(150) NOT NULL,
+    message TEXT NOT NULL,
+    type VARCHAR(50) DEFAULT 'info',
+    link VARCHAR(255) DEFAULT NULL,
+    is_read TINYINT(1) DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS kyc_verifications (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    tier INT NOT NULL DEFAULT 2,
+    full_name VARCHAR(150) NOT NULL,
+    phone VARCHAR(50) NOT NULL,
+    nin_bvn VARCHAR(100) NOT NULL,
+    id_type VARCHAR(50) DEFAULT 'NIN',
+    id_document_path VARCHAR(255) DEFAULT NULL,
+    bvn_number VARCHAR(100) DEFAULT NULL,
+    business_name VARCHAR(200) DEFAULT NULL,
+    business_address TEXT DEFAULT NULL,
+    cac_number VARCHAR(100) DEFAULT NULL,
+    cac_document_path VARCHAR(255) DEFAULT NULL,
+    proof_of_address_path VARCHAR(255) DEFAULT NULL,
+    admin_note TEXT DEFAULT NULL,
+    status ENUM('pending_review', 'approved', 'rejected') DEFAULT 'pending_review',
+    rejection_reason TEXT DEFAULT NULL,
+    reviewed_by INT DEFAULT NULL,
+    reviewed_at TIMESTAMP NULL DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

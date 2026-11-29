@@ -2257,6 +2257,14 @@ app.post('/api/notifications/:id/read', handleMarkNotificationRead);
 app.post('/api/otp/send', handleSendOtp);
 app.post('/api/otp/verify', handleVerifyOtp);
 
+// Router for /api/kyc.php
+app.all('/api/kyc.php', upload.single('id_document'), (req, res) => {
+  const action = req.query.action || (req.method === 'GET' ? 'status' : 'submit');
+  if (action === 'status') return handleKycStatus(req, res);
+  if (action === 'submit' || action === 'verify') return handleKycSubmit(req, res);
+  return sendJson(res, false, 'Invalid KYC action.', {}, 400);
+});
+
 // RESTful aliases for KYC
 app.post('/api/kyc/submit', upload.single('id_document'), handleKycSubmit);
 app.get('/api/kyc/status', handleKycStatus);

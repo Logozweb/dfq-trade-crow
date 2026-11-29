@@ -28,11 +28,18 @@ export default function AdminKycReviewModal({ kyc, onClose, onReviewed }) {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`/api/admin/kyc/${kyc.id}/approve`, {
+      let res = await fetch(`/api/admin/kyc/${kyc.id}/approve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: message.trim() })
       });
+      if (!res.ok && res.status === 404) {
+        res = await fetch(`/api/kyc.php?action=approve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: kyc.id, message: message.trim() })
+        });
+      }
       const data = await res.json();
       setLoading(false);
       if (data.success) {
@@ -55,11 +62,18 @@ export default function AdminKycReviewModal({ kyc, onClose, onReviewed }) {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`/api/admin/kyc/${kyc.id}/reject`, {
+      let res = await fetch(`/api/admin/kyc/${kyc.id}/reject`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reason: message.trim(), message: message.trim() })
       });
+      if (!res.ok && res.status === 404) {
+        res = await fetch(`/api/kyc.php?action=reject`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: kyc.id, reason: message.trim(), message: message.trim() })
+        });
+      }
       const data = await res.json();
       setLoading(false);
       if (data.success) {

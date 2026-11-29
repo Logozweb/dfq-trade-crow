@@ -31,7 +31,8 @@ export default function KycModal({ user, onClose, onSuccess }) {
 
   useEffect(() => {
     let isMounted = true;
-    fetch('/api/kyc/status')
+    fetch('/api/kyc.php?action=status')
+      .then(r => (!r.ok && r.status === 404 ? fetch('/api/kyc/status') : r))
       .then(r => r.json())
       .then(json => {
         if (isMounted && json.success) {
@@ -163,28 +164,40 @@ export default function KycModal({ user, onClose, onSuccess }) {
     const k2 = setTimeout(() => setKycStep(3), 2800);
 
     try {
-      const fetchPromise = fetch('/api/kyc/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tier: targetTier,
-          full_name: fullName || user?.full_name || 'Trader',
-          phone: phone || user?.phone || '',
-          nin_bvn: (ninBvn || user?.nin_bvn || '').trim(),
-          bvn_number: bvnNumber.trim(),
-          id_type: 'NIN',
-          id_document_data: idPreview || undefined,
-          business_name: businessName.trim(),
-          business_address: businessAddress.trim(),
-          cac_number: cacNumber.trim(),
-          cac_document_data: cacPreview || undefined,
-          proof_of_address_data: proofAddressPreview || undefined
-        })
+      const submitPayload = JSON.stringify({
+        tier: targetTier,
+        full_name: fullName || user?.full_name || 'Trader',
+        phone: phone || user?.phone || '',
+        nin_bvn: (ninBvn || user?.nin_bvn || '').trim(),
+        bvn_number: bvnNumber.trim(),
+        id_type: 'NIN',
+        id_document_data: idPreview || undefined,
+        business_name: businessName.trim(),
+        business_address: businessAddress.trim(),
+        cac_number: cacNumber.trim(),
+        cac_document_data: cacPreview || undefined,
+        proof_of_address_data: proofAddressPreview || undefined
       });
+
+      const executeSubmit = async () => {
+        let response = await fetch('/api/kyc.php?action=submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: submitPayload
+        });
+        if (!response.ok && response.status === 404) {
+          response = await fetch('/api/kyc/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: submitPayload
+          });
+        }
+        return response;
+      };
 
       // 4.5-second processing window
       const [res] = await Promise.all([
-        fetchPromise,
+        executeSubmit(),
         new Promise(resolve => setTimeout(resolve, 4500))
       ]);
 

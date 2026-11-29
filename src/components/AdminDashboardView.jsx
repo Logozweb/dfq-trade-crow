@@ -184,11 +184,18 @@ export default function AdminDashboardView({ onBackToMarketplace }) {
     if (message === null) return;
     setActionLoading(true);
     try {
-      const res = await fetch(`/api/admin/kyc/${id}/approve`, {
+      let res = await fetch(`/api/admin/kyc/${id}/approve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message })
       });
+      if (!res.ok && res.status === 404) {
+        res = await fetch(`/api/kyc.php?action=approve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, message })
+        });
+      }
       const json = await res.json();
       setActionLoading(false);
       if (json.success) {
@@ -212,11 +219,18 @@ export default function AdminDashboardView({ onBackToMarketplace }) {
 
     setActionLoading(true);
     try {
-      const res = await fetch(`/api/admin/kyc/${id}/reject`, {
+      let res = await fetch(`/api/admin/kyc/${id}/reject`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reason, message: reason })
       });
+      if (!res.ok && res.status === 404) {
+        res = await fetch(`/api/kyc.php?action=reject`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, reason, message: reason })
+        });
+      }
       const json = await res.json();
       setActionLoading(false);
       if (json.success) {
