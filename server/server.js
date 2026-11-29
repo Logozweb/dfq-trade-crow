@@ -12,12 +12,21 @@ const rootDir = path.join(__dirname, '..');
 
 if (fs.existsSync(distDir)) {
   console.log('[Server] Serving production Vite build from dist/');
-  app.use(express.static(distDir));
+  app.use('/assets', express.static(path.join(distDir, 'assets')));
   app.use('/assets', express.static(path.join(rootDir, 'assets')));
+  app.use(express.static(distDir));
 } else {
   console.log('[Server] Serving static files from workspace root');
   app.use(express.static(rootDir));
 }
+
+// Explicit Root Route
+app.get('/', (req, res) => {
+  if (fs.existsSync(path.join(distDir, 'index.html'))) {
+    return res.sendFile(path.join(distDir, 'index.html'));
+  }
+  res.sendFile(path.join(rootDir, 'index.html'));
+});
 
 // Rewrites for legacy PHP URLs to modern HTML endpoints
 app.get('/trader.php', (req, res) => {
