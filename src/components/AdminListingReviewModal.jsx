@@ -4,6 +4,7 @@ import {
   Calendar, Coins, Tag, FileText, CheckCircle2, Copy, ExternalLink,
   Edit3, ArrowLeftRight, Clock, Eye, Download, ShieldAlert, Sparkles
 } from 'lucide-react';
+import { inspectHardwareSerialClient } from '../utils/hardwareValidator';
 
 export default function AdminListingReviewModal({
   item,
@@ -37,9 +38,20 @@ export default function AdminListingReviewModal({
 
   useEffect(() => {
     if (!item?.serial_imei) return;
+    const clientCheck = inspectHardwareSerialClient(item.serial_imei);
+    setSerialAudit({
+      valid: clientCheck.valid,
+      type: clientCheck.type,
+      summary: clientCheck.valid ? `Authentic ${clientCheck.type} Checksum Passed` : clientCheck.error,
+      details: clientCheck
+    });
     fetch(`/api/items.php?action=check_serial&serial=${encodeURIComponent(item.serial_imei)}`)
       .then(r => r.json())
-      .then(data => setSerialAudit(data))
+      .then(data => {
+        if (data && (data.success || data.type)) {
+          setSerialAudit(data);
+        }
+      })
       .catch(() => {});
   }, [item?.serial_imei]);
   const [actionLoading, setActionLoading] = useState(false);

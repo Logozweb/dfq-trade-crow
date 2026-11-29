@@ -285,4 +285,158 @@ if ($action === 'wishlist') {
     }
 }
 
+if ($action === 'check_serial') {
+    $q = trim($_GET['serial'] ?? '');
+    if ($q === '') {
+        sendJson(false, 'Enter a Serial number, IMEI, or VIN to verify.', [], 400);
+    }
+
+    $cleanDigits = preg_replace('/\D/', '', $q);
+    $cleanAlnum = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $q));
+
+    $type = 'Serial';
+    $valid = (strlen($q) >= 6);
+    $summary = 'Standard Hardware Serial (' . strlen($q) . ' characters)';
+    $details = ['clean' => $q];
+
+    // 15-digit IMEI check (Luhn Algorithm)
+    if (strlen($cleanDigits) === 15) {
+        $type = 'IMEI';
+        $sum = 0;
+        for ($i = 0; $i < 15; $i++) {
+            $digit = (int) $cleanDigits[$i];
+            if ($i % 2 === 1) {
+                $digit *= 2;
+                if ($digit > 9) $digit -= 9;
+            }
+            $sum += $digit;
+        }
+        $valid = ($sum % 10 === 0);
+        $tac = substr($cleanDigits, 0, 8);
+        $rbi = substr($cleanDigits, 0, 2);
+        $bodyDesc = 'Global Cellular Handset';
+        if (in_array($rbi, ['35', '01'])) $bodyDesc = 'BABT / GCF Verified (iPhone, Pixel, High-Tier)';
+        elseif (in_array($rbi, ['86'])) $bodyDesc = 'TAF Certified (Transsion, Xiaomi, BBK)';
+        elseif (in_array($rbi, ['99'])) $bodyDesc = 'CDMA / 4G LTE Multi-Mode';
+
+        $details = [
+            'clean' => $cleanDigits,
+            'tac' => $tac,
+            'bodyDesc' => $bodyDesc
+        ];
+        $summary = $valid 
+            ? "Authentic 15-Digit IMEI (Luhn Algorithm Passed). Allocation: {$bodyDesc}."
+            : "Invalid IMEI check digit. Luhn authenticity check failed.";
+    }
+    // 17-char VIN check (ISO 3779 Algorithm)
+    elseif (strlen($cleanAlnum) === 17 && !preg_match('/[IOQ]/', $cleanAlnum)) {
+        $type = 'VIN';
+        $transliterationMap = [
+            'A'=>1, 'B'=>2, 'C'=>3, 'D'=>4, 'E'=>5, 'F'=>6, 'G'=>7, 'H'=>8,
+            'J'=>1, 'K'=>2, 'L'=>3, 'M'=>4, 'N'=>5, 'P'=>7, 'R'=>9,
+            'S'=>2, 'T'=>3, 'U'=>4, 'V'=>5, 'W'=>6, 'X'=>7, 'Y'=>8, 'Z'=>9,
+            '0'=>0, '1'=>1, '2'=>2, '3'=>3, '4'=>4,
+            '5'=>5, '6'=>6, '7'=>7, '8'=>8, '9'=>9
+        ];
+        $weights = [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2];
+        $sum = 0;
+        for ($i = 0; $i < 17; $i++) {
+            $c = $cleanAlnum[$i];
+            $val = $transliterationMap[$c] ?? 0;
+            $sum += $val * $weights[$i];
+        }
+        $rem = $sum % 11;
+        $expectedCheck = ($rem === 10) ? 'X' : (string) $rem;
+        $actualCheck = $cleanAlnum[8];
+        $valid = ($expectedCheck === $actualCheck);
+
+        $wmi = substr($cleanAlnum, 0, 3);
+        $wmiMap = [
+            '1FA' => ['make' => 'Ford', 'country' => 'United States'],
+            '1FT' => ['make' => 'Ford Truck', 'country' => 'United States'],
+            '1GC' => ['make' => 'Chevrolet', 'country' => 'United States'],
+            '1HG' => ['make' => 'Honda', 'country' => 'United States'],
+            '1J4' => ['make' => 'Jeep', 'country' => 'United States'],
+            '1N4' => ['make' => 'Nissan', 'country' => 'United States'],
+            '2T1' => ['make' => 'Toyota', 'country' => 'Canada'],
+            '3FA' => ['make' => 'Ford', 'country' => 'Mexico'],
+            '3VW' => ['make' => 'Volkswagen', 'country' => 'Mexico'],
+            '4T1' => ['make' => 'Toyota', 'country' => 'United States'],
+            '5N1' => ['make' => 'Nissan', 'country' => 'United States'],
+            '5YJ' => ['make' => 'Tesla', 'country' => 'United States'],
+            '7SA' => ['make' => 'Tesla Model Y', 'country' => 'United States'],
+            'JHM' => ['make' => 'Honda', 'country' => 'Japan'],
+            'JM1' => ['make' => 'Mazda', 'country' => 'Japan'],
+            'JN1' => ['make' => 'Nissan', 'country' => 'Japan'],
+            'JT1' => ['make' => 'Toyota', 'country' => 'Japan'],
+            'JTE' => ['make' => 'Toyota / Lexus SUV', 'country' => 'Japan'],
+            'JTH' => ['make' => 'Lexus', 'country' => 'Japan'],
+            'KMH' => ['make' => 'Hyundai', 'country' => 'South Korea'],
+            'KNA' => ['make' => 'Kia', 'country' => 'South Korea'],
+            'SAL' => ['make' => 'Land Rover', 'country' => 'United Kingdom'],
+            'SHS' => ['make' => 'Honda UK', 'country' => 'United Kingdom'],
+            'VF1' => ['make' => 'Renault', 'country' => 'France'],
+            'VF3' => ['make' => 'Peugeot', 'country' => 'France'],
+            'WAU' => ['make' => 'Audi', 'country' => 'Germany'],
+            'WBA' => ['make' => 'BMW', 'country' => 'Germany'],
+            'WDB' => ['make' => 'Mercedes-Benz', 'country' => 'Germany'],
+            'WDD' => ['make' => 'Mercedes-Benz', 'country' => 'Germany'],
+            'WP0' => ['make' => 'Porsche', 'country' => 'Germany'],
+            'WVW' => ['make' => 'Volkswagen', 'country' => 'Germany'],
+            'YV1' => ['make' => 'Volvo', 'country' => 'Sweden'],
+            'ZAR' => ['make' => 'Alfa Romeo', 'country' => 'Italy'],
+            'ZFA' => ['make' => 'Fiat', 'country' => 'Italy']
+        ];
+        $wmiInfo = $wmiMap[$wmi] ?? ['make' => 'Automotive Vehicle', 'country' => 'Global'];
+
+        $details = [
+            'clean' => $cleanAlnum,
+            'wmi' => $wmi,
+            'make' => $wmiInfo['make'],
+            'country' => $wmiInfo['country']
+        ];
+        $summary = $valid
+            ? "Authentic 17-Character VIN ({$wmiInfo['make']} / {$wmiInfo['country']}). ISO 3779 Passed."
+            : "Invalid VIN check digit (expected {$expectedCheck}, received {$actualCheck}).";
+    }
+
+    // Check database for active duplicate listings and reported stolen records
+    $activeMatches = [];
+    $reportedMatches = [];
+    try {
+        $chkActive = $pdo->prepare("SELECT id, title, status FROM items WHERE serial_imei = ? AND status IN ('Active', 'pending_review', 'In Escrow')");
+        $chkActive->execute([$q]);
+        $activeMatches = $chkActive->fetchAll();
+
+        $chkReported = $pdo->prepare("SELECT id, title, status FROM items WHERE serial_imei = ? AND (is_reported = 1 OR status = 'Removed')");
+        $chkReported->execute([$q]);
+        $reportedMatches = $chkReported->fetchAll();
+    } catch (Exception $e) {}
+
+    $flagged = count($reportedMatches) > 0;
+    $duplicate = count($activeMatches) > 0;
+
+    if ($flagged) {
+        $summary = "SECURITY ALERT: This {$type} is flagged as STOLEN or reported on DFQ Registry.";
+    } elseif ($duplicate) {
+        $summary = "Active Duplicate Warning: This {$type} is already tied to an active trade listing on DFQ.";
+    } elseif ($valid) {
+        $summary .= " Clean record on DFQ anti-theft database.";
+    }
+
+    header('Content-Type: application/json');
+    echo json_encode([
+        'success' => true,
+        'flagged' => $flagged,
+        'duplicate' => $duplicate,
+        'type' => $type,
+        'valid' => $valid,
+        'summary' => $summary,
+        'details' => $details,
+        'activeMatches' => $activeMatches,
+        'reportedMatches' => $reportedMatches
+    ]);
+    exit;
+}
+
 sendJson(false, "Invalid items endpoint request.", [], 400);

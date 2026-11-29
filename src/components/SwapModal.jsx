@@ -71,9 +71,9 @@ export default function SwapModal({ targetItem, user, onClose, onSuccess }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs">
       <div
-        className="w-full max-w-lg rounded-2xl border shadow-2xl p-5 overflow-hidden flex flex-col relative"
+        className="w-full max-w-lg rounded-2xl border shadow-2xl p-4 sm:p-5 overflow-hidden flex flex-col relative max-h-[92vh] overflow-y-auto"
         style={{ backgroundColor: 'var(--dfq-surface)', borderColor: 'var(--dfq-border)' }}
       >
         {/* Full-Modal Barter Escrow Submission Animation */}

@@ -24,13 +24,13 @@ export default function ItemDetailModal({ item, onClose, onOpenChat, onOpenSwap 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
       <div
         className="w-full max-w-2xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col md:flex-row max-h-[92vh] bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100"
       >
         {/* Left: Image Gallery Area */}
-        <div className="md:w-1/2 bg-slate-100 dark:bg-slate-800/80 flex flex-col justify-between p-3 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800">
-          <div className="relative rounded-xl overflow-hidden aspect-square sm:aspect-4/3 w-full bg-slate-200 dark:bg-slate-800">
+        <div className="md:w-1/2 bg-slate-100 dark:bg-slate-800/80 flex flex-col justify-between p-3 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 shrink-0">
+          <div className="relative rounded-xl overflow-hidden aspect-video sm:aspect-square w-full bg-slate-200 dark:bg-slate-800 max-h-56 sm:max-h-none">
             <img
               src={currentImage}
               alt={item.title}
@@ -106,7 +106,7 @@ export default function ItemDetailModal({ item, onClose, onOpenChat, onOpenSwap 
         </div>
 
         {/* Right: Details & Action */}
-        <div className="md:w-1/2 p-5 flex flex-col overflow-y-auto">
+        <div className="md:w-1/2 p-4 sm:p-5 flex flex-col overflow-y-auto">
           <div className="flex items-start justify-between gap-2 mb-2">
             <div>
               <span className="text-xs font-medium text-slate-400 block mb-1">{item.category} &bull; {item.item_condition}</span>

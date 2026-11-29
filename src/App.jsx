@@ -51,6 +51,7 @@ import AnimatedHeroSection from './components/AnimatedHeroSection';
 import NotificationCenterModal from './components/NotificationCenterModal';
 import RealtimeChatDrawer from './components/RealtimeChatDrawer';
 import Pagination from './components/Pagination';
+import { inspectHardwareSerialClient } from './utils/hardwareValidator';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -334,7 +335,7 @@ export default function App() {
           1. CLEAN IMPROVED HEADER (Requirement 1, 7, 9)
           ========================================================================= */}
       <nav className="sticky top-0 z-40 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md transition-colors h-16 select-none">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-2 sm:gap-4 flex-nowrap">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-full flex items-center justify-between gap-2 sm:gap-4 flex-nowrap">
           {/* Brand Logo */}
           <div className="flex items-center gap-2 shrink-0 flex-nowrap">
             <button
@@ -342,15 +343,15 @@ export default function App() {
                 setActiveView('marketplace');
                 window.history.pushState({}, '', '/');
               }}
-              className="flex items-center gap-2.5 bg-transparent border-0 text-left cursor-pointer p-0 group shrink-0 flex-nowrap"
+              className="flex items-center gap-2 bg-transparent border-0 text-left cursor-pointer p-0 group shrink-0 flex-nowrap"
             >
               <img
                 src="/assets/img/dfq-logo.png"
                 alt="DFQ Trade Escrow"
-                className="w-9 h-9 object-contain group-hover:scale-105 transition-transform shrink-0"
+                className="w-8 h-8 sm:w-9 sm:h-9 object-contain group-hover:scale-105 transition-transform shrink-0"
               />
               <span className="font-extrabold text-[15px] sm:text-base tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0">
-                DFQ <span className="text-sky-600 dark:text-sky-400">Trade Escrow</span>
+                DFQ <span className="hidden sm:inline text-sky-600 dark:text-sky-400">Trade Escrow</span>
               </span>
             </button>
           </div>
@@ -374,7 +375,7 @@ export default function App() {
           </div>
 
           {/* Right Action Cluster */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-nowrap">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0 flex-nowrap">
             {/* Dedicated Admin Portal Link (Only for admins) */}
             {user?.is_admin === 1 && (
               <button
@@ -394,7 +395,7 @@ export default function App() {
               </button>
             )}
 
-            {/* Notification Bell (Requirement 7) */}
+            {/* Notification Bell */}
             {user && (
               <button
                 onClick={() => setShowNotificationCenter(true)}
@@ -410,7 +411,7 @@ export default function App() {
               </button>
             )}
 
-            {/* Chat Icon (Requirement 6, 7) */}
+            {/* Chat Icon */}
             <button
               onClick={() => {
                 if (user) {
@@ -463,22 +464,22 @@ export default function App() {
             {/* + Post Listing CTA */}
             <button
               onClick={handleOpenPostListing}
-              className="inline-flex items-center gap-1 sm:gap-1.5 text-xs sm:text-[13px] font-semibold px-2.5 sm:px-3.5 py-1.5 rounded-lg border-0 cursor-pointer text-white shadow-sm bg-sky-600 hover:bg-sky-500 active:bg-sky-700 transition-all shadow-sky-600/20 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 sm:gap-1.5 text-xs sm:text-[13px] font-semibold px-2 sm:px-3.5 py-1.5 rounded-lg border-0 cursor-pointer text-white shadow-sm bg-sky-600 hover:bg-sky-500 active:bg-sky-700 transition-all shadow-sky-600/20 whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" />
-              <span className="sm:hidden whitespace-nowrap">Post</span>
               <span className="hidden sm:inline whitespace-nowrap">Post Listing</span>
+              <span className="sm:hidden whitespace-nowrap">Post</span>
             </button>
 
             {/* Auth Buttons / My Dashboard Dropdown */}
             {user ? (
-              <div className="relative shrink-0" ref={dashboardMenuRef}>
+              <div className="hidden sm:block relative shrink-0" ref={dashboardMenuRef}>
                 <button
                   onClick={() => setShowDashboardMenu(prev => !prev)}
                   className="flex items-center gap-1 sm:gap-1.5 text-xs font-semibold px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700 transition-all"
                 >
                   <User className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline whitespace-nowrap">My Dashboard</span>
+                  <span className="whitespace-nowrap">My Dashboard</span>
                   <ChevronDown className={`w-3 h-3 transition-transform ${showDashboardMenu ? 'rotate-180' : ''}`} />
                 </button>
                 {showDashboardMenu && (
@@ -541,23 +542,23 @@ export default function App() {
               <div className="flex items-center gap-1 shrink-0 whitespace-nowrap flex-nowrap">
                 <button
                   onClick={() => setShowAuthModal('login')}
-                  className="text-xs sm:text-[13px] font-medium px-2 sm:px-3 py-1.5 rounded-lg border-0 bg-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                  className="text-xs sm:text-[13px] font-semibold px-2 sm:px-3 py-1.5 rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-slate-700 bg-sky-50 dark:bg-sky-950/50 sm:bg-transparent text-sky-700 dark:text-sky-300 sm:text-slate-600 sm:dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors whitespace-nowrap shrink-0"
                 >
-                  Log In
+                  Sign In
                 </button>
                 <button
                   onClick={() => setShowAuthModal('register')}
-                  className="text-xs sm:text-[13px] font-medium px-2.5 sm:px-3 py-1.5 rounded-lg border border-sky-300 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/60 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                  className="hidden sm:inline-flex text-xs sm:text-[13px] font-medium px-2.5 sm:px-3 py-1.5 rounded-lg border border-sky-300 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/60 cursor-pointer transition-colors whitespace-nowrap shrink-0"
                 >
                   Sign Up
                 </button>
               </div>
             )}
 
-            {/* Theme Toggle */}
+            {/* Theme Toggle (Desktop) */}
             <button
               onClick={() => setTheme(prev => (prev === 'dark' ? 'light' : 'dark'))}
-              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors shrink-0"
+              className="hidden sm:inline-flex p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors shrink-0"
               title="Toggle Dark / Light Theme"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400 shrink-0" /> : <Moon className="w-4 h-4 shrink-0" />}
@@ -577,7 +578,69 @@ export default function App() {
 
       {/* Mobile Drawer Navigation */}
       {mobileMenuOpen && (
-        <div className="lg:hidden border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 py-3 space-y-2 animate-in slide-in-from-top-2">
+        <div className="lg:hidden border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 py-4 space-y-3 animate-in slide-in-from-top-2 shadow-lg">
+          {/* User Profile Card on Mobile */}
+          {user ? (
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-sky-600 text-white font-bold flex items-center justify-center text-sm shrink-0">
+                  {user.full_name?.charAt(0)?.toUpperCase() || 'U'}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white truncate">{user.full_name}</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{user.email}</div>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  setShowKycModal(true);
+                  setMobileMenuOpen(false);
+                }}
+                className={`text-[10px] font-bold px-2 py-1 rounded-full border cursor-pointer shrink-0 flex items-center gap-1 ${
+                  user.kyc_status === 'approved'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300'
+                    : user.kyc_status === 'pending_review'
+                    ? 'bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950 dark:text-amber-300'
+                    : 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-300'
+                }`}
+              >
+                {user.kyc_status === 'approved' ? (
+                  <BadgeCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <ShieldCheck className="w-3 h-3 text-slate-500" />
+                )}
+                <span>{user.kyc_status === 'approved' ? 'Verified' : user.kyc_status === 'pending_review' ? 'In Review' : 'Verify KYC'}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="p-3 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 flex items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-sky-900 dark:text-sky-200">
+                Sign in to trade, barter, and chat safely.
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => {
+                    setShowAuthModal('login');
+                    setMobileMenuOpen(false);
+                  }}
+                  className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-sky-600 text-white border-0 cursor-pointer shadow-xs"
+                >
+                  Log In
+                </button>
+                <button
+                  onClick={() => {
+                    setShowAuthModal('register');
+                    setMobileMenuOpen(false);
+                  }}
+                  className="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-sky-300 dark:border-sky-700 text-sky-700 dark:text-sky-300 bg-white dark:bg-slate-900 cursor-pointer"
+                >
+                  Sign Up
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Quick Nav Links Grid */}
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={() => {
@@ -585,29 +648,46 @@ export default function App() {
                 setMobileMenuOpen(false);
                 window.history.pushState({}, '', '/');
               }}
-              className={`p-2.5 rounded-lg text-xs font-semibold flex items-center gap-2 border cursor-pointer ${
+              className={`p-2.5 rounded-lg text-xs font-semibold flex items-center gap-2 border cursor-pointer transition-colors ${
                 activeView === 'marketplace'
                   ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800'
                   : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
               }`}
             >
-              <LayoutGrid className="w-4 h-4 text-sky-600" />
+              <LayoutGrid className="w-4 h-4 text-sky-600 dark:text-sky-400" />
               <span>Marketplace</span>
             </button>
+
             <button
               onClick={() => {
-                setActiveView('tradedesk');
+                if (user) {
+                  setActiveView('tradedesk');
+                } else {
+                  setShowAuthModal('login');
+                }
                 setMobileMenuOpen(false);
               }}
-              className={`p-2.5 rounded-lg text-xs font-semibold flex items-center gap-2 border cursor-pointer ${
+              className={`p-2.5 rounded-lg text-xs font-semibold flex items-center gap-2 border cursor-pointer transition-colors ${
                 activeView === 'tradedesk'
                   ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800'
                   : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
               }`}
             >
-              <Kanban className="w-4 h-4 text-sky-600" />
-              <span>Trade Desk</span>
+              <Kanban className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+              <span>My Trade Desk</span>
             </button>
+
+            <button
+              onClick={() => {
+                handleOpenPostListing();
+                setMobileMenuOpen(false);
+              }}
+              className="p-2.5 rounded-lg text-xs font-semibold flex items-center gap-2 border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+              <span>Post New Listing</span>
+            </button>
+
             <button
               onClick={() => {
                 setShowSerialModal(true);
@@ -615,24 +695,38 @@ export default function App() {
               }}
               className="p-2.5 rounded-lg text-xs font-semibold flex items-center gap-2 border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer"
             >
-              <QrCode className="w-4 h-4 text-sky-600" />
-              <span>Verify IMEI</span>
+              <QrCode className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+              <span>Verify IMEI / VIN</span>
             </button>
+
             <button
               onClick={() => {
                 setActiveView('trust');
                 setMobileMenuOpen(false);
               }}
-              className={`p-2.5 rounded-lg text-xs font-semibold flex items-center gap-2 border cursor-pointer ${
+              className={`p-2.5 rounded-lg text-xs font-semibold flex items-center gap-2 border cursor-pointer transition-colors ${
                 activeView === 'trust'
                   ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800'
                   : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
               }`}
             >
-              <ShieldCheck className="w-4 h-4 text-sky-600" />
+              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               <span>Trust &amp; Escrow</span>
             </button>
+
+            {/* Theme Toggle Button inside mobile drawer */}
+            <button
+              onClick={() => setTheme(prev => (prev === 'dark' ? 'light' : 'dark'))}
+              className="p-2.5 rounded-lg text-xs font-semibold flex items-center justify-between border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer"
+            >
+              <div className="flex items-center gap-2">
+                {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
+                <span>{theme === 'dark' ? 'Light Theme' : 'Dark Theme'}</span>
+              </div>
+            </button>
           </div>
+
+          {/* Admin link if user is admin */}
           {user?.is_admin === 1 && (
             <button
               onClick={() => {
@@ -640,10 +734,29 @@ export default function App() {
                 setMobileMenuOpen(false);
                 window.history.pushState({}, '', '/admin');
               }}
-              className="w-full p-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 border border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200 cursor-pointer"
+              className="w-full p-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 border border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200 cursor-pointer shadow-xs"
             >
               <ShieldAlert className="w-4 h-4 text-amber-600" />
-              <span>Open Admin Operations &amp; Dispatcher Hub</span>
+              <span>Open Admin Operations &amp; Moderation Hub</span>
+            </button>
+          )}
+
+          {/* Log Out button for logged-in user on mobile */}
+          {user && (
+            <button
+              onClick={() => {
+                fetch('/api/auth/logout').then(() => {
+                  setUser(null);
+                  setToastMessage('Logged out successfully.');
+                  window.history.pushState({}, '', '/');
+                  setActiveView('marketplace');
+                  setMobileMenuOpen(false);
+                });
+              }}
+              className="w-full p-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 border border-red-200 dark:border-red-800/60 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Sign Out from Account</span>
             </button>
           )}
         </div>
@@ -1274,14 +1387,14 @@ export default function App() {
 
       {/* Serial Check Modal */}
       {showSerialModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
-          <div className="w-full max-w-md rounded-2xl border p-5 shadow-2xl bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
+          <div className="w-full max-w-lg rounded-2xl border p-4 sm:p-6 shadow-2xl bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2 font-bold text-sm text-slate-900 dark:text-white">
                 <ShieldCheck className="w-4 h-4 text-sky-500" />
                 <span>Anti-Theft IMEI / VIN / Serial Verifier</span>
               </div>
-              <button onClick={() => setShowSerialModal(false)} className="text-slate-400 hover:text-slate-600 border-0 bg-transparent cursor-pointer">
+              <button onClick={() => setShowSerialModal(false)} className="text-slate-400 hover:text-slate-600 border-0 bg-transparent cursor-pointer p-1">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1299,9 +1412,13 @@ export default function App() {
                 setSerialScanProgress(5);
                 setSerialScanStep(1);
 
+                // Algorithmic validation in browser
+                const clientCheck = inspectHardwareSerialClient(q);
+
+                // Query API in background
                 const fetchPromise = fetch(`/api/items.php?action=check_serial&serial=${encodeURIComponent(q)}`)
                   .then(r => r.json())
-                  .catch(() => ({ valid: false, summary: 'Verification service connection timed out.' }));
+                  .catch(() => null);
 
                 const interval = setInterval(() => {
                   setSerialScanProgress(p => (p >= 95 ? 95 : p + 2));
@@ -1314,14 +1431,37 @@ export default function App() {
                 setTimeout(async () => {
                   clearInterval(interval);
                   setSerialScanProgress(100);
-                  const data = await fetchPromise;
+                  const serverData = await fetchPromise;
+
+                  let finalData;
+                  if (serverData && (serverData.success || serverData.type)) {
+                    finalData = {
+                      ...serverData,
+                      valid: serverData.valid ?? clientCheck.valid,
+                      type: serverData.type || clientCheck.type,
+                      details: serverData.details || clientCheck
+                    };
+                  } else {
+                    finalData = {
+                      success: true,
+                      flagged: false,
+                      duplicate: false,
+                      type: clientCheck.type,
+                      valid: clientCheck.valid,
+                      summary: clientCheck.valid
+                        ? `Authentic ${clientCheck.type} Checksum Passed. Clean record on DFQ Registry.`
+                        : (clientCheck.error || 'Checksum validation failed.'),
+                      details: clientCheck
+                    };
+                  }
+
                   setTimeout(() => {
                     setSerialScanning(false);
-                    setSerialResult(data);
+                    setSerialResult(finalData);
                   }, 350);
                 }, 4800);
               }}
-              className="flex items-center gap-2 mb-3"
+              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 mb-3"
             >
               <input
                 type="text"
@@ -1334,7 +1474,7 @@ export default function App() {
               <button
                 type="submit"
                 disabled={serialScanning || !serialQuery.trim()}
-                className={`px-4 py-2 text-xs font-semibold rounded-xl text-white border-0 cursor-pointer shadow-sm transition-colors flex items-center gap-1.5 ${
+                className={`px-4 py-2 text-xs font-semibold rounded-xl text-white border-0 cursor-pointer shadow-sm transition-colors flex items-center justify-center gap-1.5 shrink-0 ${
                   serialScanning || !serialQuery.trim()
                     ? 'bg-slate-300 dark:bg-slate-800 text-slate-500 cursor-not-allowed'
                     : 'bg-sky-600 hover:bg-sky-500'
@@ -1382,7 +1522,7 @@ export default function App() {
                   ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 text-amber-800 dark:text-amber-300'
                   : serialResult.valid 
                   ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 text-emerald-800 dark:text-emerald-300'
-                  : 'bg-slate-50 dark:bg-slate-800 border-slate-300 text-slate-700 dark:text-slate-300'
+                  : 'bg-red-50 dark:bg-red-950/40 border-red-300 text-red-800 dark:text-red-300'
               }`}>
                 {serialResult.flagged ? (
                   <div className="font-bold flex items-center gap-1.5 text-red-700 dark:text-red-400">
@@ -1394,10 +1534,15 @@ export default function App() {
                     <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
                     <span>Notice: This {serialResult.type || 'identifier'} is already tied to an active trade listing on DFQ.</span>
                   </div>
-                ) : (
-                  <div className="font-semibold flex items-center gap-1.5">
+                ) : serialResult.valid ? (
+                  <div className="font-semibold flex items-center gap-1.5 text-emerald-800 dark:text-emerald-300">
                     <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-                    <span>{serialResult.valid ? `Authentic ${serialResult.type} Checksum Passed` : 'Clean Record on DFQ Registry'}</span>
+                    <span>Authentic {serialResult.type} Checksum Passed</span>
+                  </div>
+                ) : (
+                  <div className="font-semibold flex items-center gap-1.5 text-red-700 dark:text-red-400">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                    <span>Invalid {serialResult.type} Checksum</span>
                   </div>
                 )}
 

@@ -984,8 +984,8 @@ export default function TradeDeskView({ user, onOpenChat, onOpenAuth, onOpenPost
         const itemTitle = isOwner ? handoverOffer.my_item_title : (handoverOffer.target_item_title || handoverOffer.item_title);
 
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
-            <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl text-slate-900 dark:text-slate-100">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
+            <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-2xl text-slate-900 dark:text-slate-100 max-h-[92vh] overflow-y-auto">
               <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-1.5 font-bold text-sm">
                   <ShieldCheck className="w-4 h-4 text-emerald-600" />
@@ -1074,8 +1074,8 @@ export default function TradeDeskView({ user, onOpenChat, onOpenAuth, onOpenPost
 
       {/* Decline Reason Modal */}
       {declineOffer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl text-slate-900 dark:text-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
+          <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-2xl text-slate-900 dark:text-slate-100 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-100 dark:border-slate-800">
               <h4 className="font-bold text-sm text-slate-900 dark:text-white">Decline Swap Proposal</h4>
               <button onClick={() => setDeclineOffer(null)} className="border-0 bg-transparent text-slate-400 hover:text-slate-600 cursor-pointer text-base">
@@ -1139,8 +1139,8 @@ export default function TradeDeskView({ user, onOpenChat, onOpenAuth, onOpenPost
         const partnerName = isOwner ? (ratingOffer.proposer_name || 'Trading Partner') : (ratingOffer.owner_name || 'Seller');
 
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
-            <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl text-slate-900 dark:text-slate-100">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
+            <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-2xl text-slate-900 dark:text-slate-100 max-h-[92vh] overflow-y-auto">
               <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-1.5 font-bold text-sm">
                   <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
