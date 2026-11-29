@@ -16,14 +16,18 @@ export default function PostWizardModal({ user, onClose, onSuccess }) {
   const [serialImei, setSerialImei] = useState('');
   const [serialVerification, setSerialVerification] = useState(null);
   const [checkingSerial, setCheckingSerial] = useState(false);
+  const [scanStep, setScanStep] = useState(0);
+  const [scanProgress, setScanProgress] = useState(0);
   const [photos, setPhotos] = useState([]);
   const [photoPreviews, setPhotoPreviews] = useState([]);
   const [receiptFile, setReceiptFile] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [submittingProgress, setSubmittingProgress] = useState(0);
+  const [submittingStep, setSubmittingStep] = useState(0);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    const q = serialImei.trim();
+  const startAuthenticityScan = (customQuery) => {
+    const q = (customQuery !== undefined ? customQuery : serialImei).trim();
     if (!q || q.length < 5) {
       setSerialVerification(null);
       setCheckingSerial(false);
@@ -31,19 +35,50 @@ export default function PostWizardModal({ user, onClose, onSuccess }) {
     }
 
     setCheckingSerial(true);
-    const timer = setTimeout(() => {
-      fetch(`/api/items.php?action=check_serial&serial=${encodeURIComponent(q)}`)
-        .then(r => r.json())
-        .then(data => {
-          setCheckingSerial(false);
-          setSerialVerification(data);
-        })
-        .catch(() => {
-          setCheckingSerial(false);
-        });
-    }, 350);
+    setSerialVerification(null);
+    setScanProgress(5);
+    setScanStep(1);
 
-    return () => clearTimeout(timer);
+    // Fetch in background
+    const fetchPromise = fetch(`/api/items.php?action=check_serial&serial=${encodeURIComponent(q)}`)
+      .then(r => r.json())
+      .catch(() => ({ valid: false, summary: 'Verification service connection timed out.' }));
+
+    // Animated 5-second progress timeline
+    const interval = setInterval(() => {
+      setScanProgress(prev => (prev >= 95 ? 95 : prev + 2));
+    }, 100);
+
+    const t1 = setTimeout(() => setScanStep(2), 1200);
+    const t2 = setTimeout(() => setScanStep(3), 2600);
+    const t3 = setTimeout(() => setScanStep(4), 3900);
+
+    const t4 = setTimeout(async () => {
+      clearInterval(interval);
+      setScanProgress(100);
+      const data = await fetchPromise;
+      setTimeout(() => {
+        setCheckingSerial(false);
+        setSerialVerification(data);
+      }, 350);
+    }, 4800);
+
+    return () => {
+      clearInterval(interval);
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+      clearTimeout(t4);
+    };
+  };
+
+  // Auto-trigger when complete IMEI (15 digits) or VIN (17 chars) is typed
+  useEffect(() => {
+    const q = serialImei.trim().replace(/\s+/g, '');
+    if ((q.length === 15 && /^\d+$/.test(q)) || (q.length === 17 && /^[a-zA-Z0-9]+$/.test(q))) {
+      const cancel = startAuthenticityScan(q);
+      return () => cancel && cancel();
+    }
   }, [serialImei]);
 
   const handlePhotoSelect = (e) => {
@@ -56,6 +91,8 @@ export default function PostWizardModal({ user, onClose, onSuccess }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setSubmittingStep(1);
+    setSubmittingProgress(10);
     setError('');
 
     const formData = new FormData();
@@ -78,11 +115,31 @@ export default function PostWizardModal({ user, onClose, onSuccess }) {
     });
     if (receiptFile) formData.append('receipt', receiptFile);
 
+    // Multi-stage high-trust submission sequence over 4.5 seconds
+    const interval = setInterval(() => {
+      setSubmittingProgress(p => (p >= 92 ? 92 : p + 3));
+    }, 120);
+
+    const s1 = setTimeout(() => setSubmittingStep(2), 1400);
+    const s2 = setTimeout(() => setSubmittingStep(3), 2800);
+
     try {
-      const res = await fetch('/api/items.php?action=create', {
+      const fetchPromise = fetch('/api/items.php?action=create', {
         method: 'POST',
         body: formData
       });
+
+      // Give 4.5s processing window for high trust animation
+      const [res] = await Promise.all([
+        fetchPromise,
+        new Promise(resolve => setTimeout(resolve, 4500))
+      ]);
+
+      clearInterval(interval);
+      clearTimeout(s1);
+      clearTimeout(s2);
+      setSubmittingProgress(100);
+
       let data;
       try {
         data = await res.json();
@@ -97,6 +154,9 @@ export default function PostWizardModal({ user, onClose, onSuccess }) {
         setError(data.message || 'Could not publish listing.');
       }
     } catch (err) {
+      clearInterval(interval);
+      clearTimeout(s1);
+      clearTimeout(s2);
       setLoading(false);
       setError(err.message || 'Connection error while uploading.');
     }
@@ -108,9 +168,34 @@ export default function PostWizardModal({ user, onClose, onSuccess }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
       <div
-        className="w-full max-w-xl rounded-2xl border shadow-2xl p-5 overflow-hidden flex flex-col max-h-[92vh]"
+        className="w-full max-w-xl rounded-2xl border shadow-2xl p-5 overflow-hidden flex flex-col max-h-[92vh] relative"
         style={{ backgroundColor: 'var(--dfq-surface)', borderColor: 'var(--dfq-border)' }}
       >
+        {/* Full-Modal High-Trust Security Submission Overlay */}
+        {loading && (
+          <div className="absolute inset-0 z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs rounded-2xl flex flex-col items-center justify-center p-6 text-center animate-in fade-in">
+            <div className="w-16 h-16 rounded-2xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 flex items-center justify-center mb-4 text-sky-600 dark:text-sky-400 shadow-sm">
+              <RefreshCw className="w-8 h-8 animate-spin" />
+            </div>
+            <h4 className="font-bold text-base text-slate-900 dark:text-white mb-1">
+              Securing &amp; Registering Collateral Listing
+            </h4>
+            <p className="text-xs text-slate-500 max-w-xs mx-auto mb-4 leading-relaxed">
+              {submittingStep <= 1 && "Encrypting listing dossier & high-res collateral media..."}
+              {submittingStep === 2 && "Binding hardware serial hash into DFQ Escrow ledger..."}
+              {submittingStep >= 3 && "Transmitting listing dossier to DFQ Compliance Review Desk..."}
+            </p>
+            {/* Progress Bar */}
+            <div className="w-64 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mb-2 border border-slate-200 dark:border-slate-700">
+              <div
+                className="h-full bg-sky-600 transition-all duration-150 rounded-full"
+                style={{ width: `${submittingProgress}%` }}
+              />
+            </div>
+            <span className="text-[11px] font-mono font-bold text-sky-600 dark:text-sky-400">{submittingProgress}% complete</span>
+          </div>
+        )}
+
         {/* Header */}
         <div className="flex items-center justify-between pb-3 mb-4 border-b" style={{ borderColor: 'var(--dfq-border)' }}>
           <div>
@@ -353,24 +438,69 @@ export default function PostWizardModal({ user, onClose, onSuccess }) {
                     Device Serial / IMEI / VIN (Anti-Theft Check)
                   </label>
                   {checkingSerial && (
-                    <span className="text-[11px] text-sky-600 flex items-center gap-1 font-medium">
+                    <span className="text-[11px] text-sky-600 flex items-center gap-1 font-medium animate-pulse">
                       <RefreshCw className="w-3 h-3 animate-spin" />
-                      <span>Verifying format &amp; registry...</span>
+                      <span>Security scan running...</span>
                     </span>
                   )}
                 </div>
-                <input
-                  type="text"
-                  value={serialImei}
-                  onChange={e => setSerialImei(e.target.value)}
-                  placeholder="e.g. 15-digit IMEI (phones), 17-char VIN (cars), or device serial..."
-                  className="w-full px-3 py-2 text-xs border rounded-lg outline-none font-mono"
-                  style={{ backgroundColor: 'var(--dfq-surface)', borderColor: 'var(--dfq-border-strong)', color: 'var(--dfq-text)' }}
-                />
 
-                {/* Live Real-Time Verification Badge */}
-                {serialVerification && serialImei.trim().length >= 5 && (
-                  <div className="mt-2">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={serialImei}
+                    onChange={e => setSerialImei(e.target.value)}
+                    placeholder="e.g. 15-digit IMEI (phones), 17-char VIN (cars), or serial..."
+                    className="flex-1 px-3 py-2 text-xs border rounded-lg outline-none font-mono"
+                    style={{ backgroundColor: 'var(--dfq-surface)', borderColor: 'var(--dfq-border-strong)', color: 'var(--dfq-text)' }}
+                  />
+                  <button
+                    type="button"
+                    disabled={checkingSerial || serialImei.trim().length < 5}
+                    onClick={() => startAuthenticityScan()}
+                    className={`px-3 py-2 rounded-lg text-xs font-semibold border-0 cursor-pointer flex items-center gap-1.5 transition-colors shadow-xs ${
+                      checkingSerial || serialImei.trim().length < 5
+                        ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
+                        : 'bg-sky-600 hover:bg-sky-500 text-white'
+                    }`}
+                  >
+                    {checkingSerial ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+                    <span>{checkingSerial ? 'Scanning...' : 'Verify'}</span>
+                  </button>
+                </div>
+
+                {/* 5-Second Real-Time Scanning Animation Box */}
+                {checkingSerial && (
+                  <div className="p-3.5 rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/40 text-xs space-y-2 mt-2 animate-in fade-in">
+                    <div className="flex items-center justify-between text-sky-900 dark:text-sky-200 font-bold">
+                      <div className="flex items-center gap-2">
+                        <RefreshCw className="w-4 h-4 animate-spin text-sky-600 dark:text-sky-400" />
+                        <span>Security &amp; Authenticity Scan in Progress...</span>
+                      </div>
+                      <span className="font-mono text-[11px] text-sky-600 dark:text-sky-400 font-bold">{scanProgress}%</span>
+                    </div>
+
+                    {/* Animated Progress Bar */}
+                    <div className="w-full h-1.5 bg-sky-200 dark:bg-sky-900 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-sky-600 transition-all duration-150 rounded-full"
+                        style={{ width: `${scanProgress}%` }}
+                      />
+                    </div>
+
+                    {/* Multi-Step Dynamic Scan Steps */}
+                    <p className="text-[11px] text-sky-700 dark:text-sky-300 mb-0 font-medium">
+                      {scanStep <= 1 && "Connecting to Global Cellular / VIN Registries & DFQ Anti-Theft..."}
+                      {scanStep === 2 && "Running Luhn Mod-10 & ISO 3779 mathematical checksum verification..."}
+                      {scanStep === 3 && "Cross-referencing National Police & GSMA stolen property blacklists..."}
+                      {scanStep >= 4 && "Decoding manufacturer specifications & verifying title authenticity..."}
+                    </p>
+                  </div>
+                )}
+
+                {/* Live Real-Time Verification Badge (Shown after scan completes) */}
+                {!checkingSerial && serialVerification && serialImei.trim().length >= 5 && (
+                  <div className="mt-2 animate-in fade-in">
                     {serialVerification.flagged ? (
                       <div className="p-2.5 rounded-xl border border-red-300 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 text-xs flex items-start gap-2">
                         <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />

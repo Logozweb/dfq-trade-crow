@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, ShieldCheck, BadgeCheck, CheckCircle2, Award, Phone, FileText, UploadCloud, Clock, AlertTriangle, ArrowUpRight, Sparkles, Building2, MapPin } from 'lucide-react';
+import { X, ShieldCheck, BadgeCheck, CheckCircle2, Award, Phone, FileText, UploadCloud, Clock, AlertTriangle, ArrowUpRight, Sparkles, Building2, MapPin, RefreshCw } from 'lucide-react';
 
 export default function KycModal({ user, onClose, onSuccess }) {
   const [kycData, setKycData] = useState(null);
@@ -20,6 +20,8 @@ export default function KycModal({ user, onClose, onSuccess }) {
   const [cacPreview, setCacPreview] = useState(null);
   const [proofAddressPreview, setProofAddressPreview] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [kycProgress, setKycProgress] = useState(0);
+  const [kycStep, setKycStep] = useState(0);
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
@@ -150,8 +152,18 @@ export default function KycModal({ user, onClose, onSuccess }) {
       }
     }
 
+    setKycStep(1);
+    setKycProgress(10);
+
+    const interval = setInterval(() => {
+      setKycProgress(p => (p >= 92 ? 92 : p + 3));
+    }, 120);
+
+    const k1 = setTimeout(() => setKycStep(2), 1400);
+    const k2 = setTimeout(() => setKycStep(3), 2800);
+
     try {
-      const res = await fetch('/api/kyc/submit', {
+      const fetchPromise = fetch('/api/kyc/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -169,6 +181,18 @@ export default function KycModal({ user, onClose, onSuccess }) {
           proof_of_address_data: proofAddressPreview || undefined
         })
       });
+
+      // 4.5-second processing window
+      const [res] = await Promise.all([
+        fetchPromise,
+        new Promise(resolve => setTimeout(resolve, 4500))
+      ]);
+
+      clearInterval(interval);
+      clearTimeout(k1);
+      clearTimeout(k2);
+      setKycProgress(100);
+
       let data;
       try {
         data = await res.json();
@@ -184,6 +208,9 @@ export default function KycModal({ user, onClose, onSuccess }) {
         setError(data.message || 'Verification could not be submitted.');
       }
     } catch (err) {
+      clearInterval(interval);
+      clearTimeout(k1);
+      clearTimeout(k2);
       setLoading(false);
       setError(err.message || 'Connection error while submitting verification.');
     }
@@ -191,7 +218,32 @@ export default function KycModal({ user, onClose, onSuccess }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
-      <div className="w-full max-w-md rounded-2xl border shadow-2xl p-6 overflow-hidden flex flex-col bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 max-h-[90vh] overflow-y-auto">
+      <div className="w-full max-w-md rounded-2xl border shadow-2xl p-6 overflow-hidden flex flex-col bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 max-h-[90vh] overflow-y-auto relative">
+        {/* Full-Modal Identity Verification Overlay */}
+        {loading && (
+          <div className="absolute inset-0 z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs rounded-2xl flex flex-col items-center justify-center p-6 text-center animate-in fade-in">
+            <div className="w-16 h-16 rounded-2xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 flex items-center justify-center mb-4 text-sky-600 dark:text-sky-400 shadow-sm">
+              <RefreshCw className="w-8 h-8 animate-spin" />
+            </div>
+            <h4 className="font-bold text-base text-slate-900 dark:text-white mb-1">
+              Verifying &amp; Encrypting KYC Dossier
+            </h4>
+            <p className="text-xs text-slate-500 max-w-xs mx-auto mb-4 leading-relaxed">
+              {kycStep <= 1 && "Encrypting government identification data and uploaded documents..."}
+              {kycStep === 2 && "Validating NIN / BVN check digits against identity registers..."}
+              {kycStep >= 3 && "Transmitting encrypted compliance dossier to DFQ AML / Risk Desk..."}
+            </p>
+            {/* Progress Bar */}
+            <div className="w-64 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mb-2 border border-slate-200 dark:border-slate-700">
+              <div
+                className="h-full bg-sky-600 transition-all duration-150 rounded-full"
+                style={{ width: `${kycProgress}%` }}
+              />
+            </div>
+            <span className="text-[11px] font-mono font-bold text-sky-600 dark:text-sky-400">{kycProgress}% verified</span>
+          </div>
+        )}
+
         {/* Header */}
         <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2">

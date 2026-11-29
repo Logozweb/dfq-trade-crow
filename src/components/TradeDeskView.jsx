@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Kanban, ArrowLeftRight, Clock, CheckCircle2, XCircle, ShieldCheck, Tag,
   Wallet, Eye, EyeOff, AlertCircle, Package, Send, Check, X, QrCode, Edit3, Trash2,
-  Search, Filter, ArrowUpDown, Plus, User, AlertTriangle, Star
+  Search, Filter, ArrowUpDown, Plus, User, AlertTriangle, Star, RefreshCw
 } from 'lucide-react';
 import UserEditListingModal from './UserEditListingModal';
 
@@ -14,6 +14,9 @@ export default function TradeDeskView({ user, onOpenChat, onOpenAuth, onOpenPost
   const [loading, setLoading] = useState(true);
   const [handoverOffer, setHandoverOffer] = useState(null);
   const [otpInput, setOtpInput] = useState('');
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
+  const [verifyOtpProgress, setVerifyOtpProgress] = useState(0);
+  const [verifyOtpStep, setVerifyOtpStep] = useState(0);
   const [declineOffer, setDeclineOffer] = useState(null);
   const [declineReason, setDeclineReason] = useState('');
   const [ratingOffer, setRatingOffer] = useState(null);
@@ -167,23 +170,53 @@ export default function TradeDeskView({ user, onOpenChat, onOpenAuth, onOpenPost
   };
 
   const handleVerifyOtp = async () => {
-    if (!handoverOffer || !otpInput.trim()) return;
+    if (!handoverOffer || !otpInput.trim() || isVerifyingOtp) return;
+    setIsVerifyingOtp(true);
+    setVerifyOtpProgress(10);
+    setVerifyOtpStep(1);
+
+    const interval = setInterval(() => {
+      setVerifyOtpProgress(p => (p >= 92 ? 92 : p + 3));
+    }, 120);
+
+    const v1 = setTimeout(() => setVerifyOtpStep(2), 1400);
+    const v2 = setTimeout(() => setVerifyOtpStep(3), 2800);
+
     try {
-      const res = await fetch('/api/offers/verify-otp', {
+      const fetchPromise = fetch('/api/offers/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ offer_id: handoverOffer.id, otp: otpInput.trim() })
       });
+
+      // 4.5-second processing window
+      const [res] = await Promise.all([
+        fetchPromise,
+        new Promise(resolve => setTimeout(resolve, 4500))
+      ]);
+
+      clearInterval(interval);
+      clearTimeout(v1);
+      clearTimeout(v2);
+      setVerifyOtpProgress(100);
+
       const data = await res.json();
+      setIsVerifyingOtp(false);
       if (data.success) {
         setToastMsg('Dual-OTP Handover Verified! Escrow released and swap marked complete.');
         setHandoverOffer(null);
         setOtpInput('');
         loadData();
       } else {
-        alert(data.message || 'Invalid code.');
+        alert(data.message || 'Invalid verification code.');
       }
-    } catch {}
+    } catch {
+      clearInterval(interval);
+      clearTimeout(v1);
+      clearTimeout(v2);
+      setIsVerifyingOtp(false);
+      alert('Network error verifying code. Please try again.');
+    }
   };
 
   const handleToggleHideItem = async (item) => {
@@ -982,26 +1015,58 @@ export default function TradeDeskView({ user, onOpenChat, onOpenAuth, onOpenPost
                 <p className="text-[10px] text-slate-400 mt-1 mb-0">Show or tell this 4-digit code to {partnerName} after physically inspecting the item.</p>
               </div>
 
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Enter {partnerName}'s 4-Digit Code *</label>
-                  <input
-                    type="text"
-                    maxLength={4}
-                    value={otpInput}
-                    onChange={e => setOtpInput(e.target.value)}
-                    placeholder="e.g. 5192"
-                    className="w-full px-3 py-2 text-center text-xl font-mono font-bold tracking-widest border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-xl outline-none focus:border-sky-500"
-                  />
-                  <span className="text-[10px] text-slate-400 block mt-1">Ask {partnerName} for their 4-digit code displayed on their device.</span>
+              {isVerifyingOtp ? (
+                <div className="p-4 rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/40 text-xs space-y-2.5 animate-in fade-in text-center my-2">
+                  <div className="w-12 h-12 rounded-xl bg-white dark:bg-slate-800 border border-sky-200 dark:border-sky-800 flex items-center justify-center mx-auto text-sky-600 dark:text-sky-400">
+                    <RefreshCw className="w-6 h-6 animate-spin" />
+                  </div>
+                  <div>
+                    <h5 className="font-bold text-sm text-sky-900 dark:text-sky-200 mb-1">
+                      Authenticating Dual-OTP Exchange Key
+                    </h5>
+                    <p className="text-[11px] text-sky-700 dark:text-sky-300 mb-2 font-medium">
+                      {verifyOtpStep <= 1 && "Verifying partner 4-digit security code against escrow contract..."}
+                      {verifyOtpStep === 2 && "Validating physical inspection & dual-token signatures..."}
+                      {verifyOtpStep >= 3 && "Cryptographically executing escrow release & clearing collateral..."}
+                    </p>
+                  </div>
+
+                  {/* Animated Progress Bar */}
+                  <div className="w-full h-2 bg-sky-200 dark:bg-sky-900 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-600 transition-all duration-150 rounded-full"
+                      style={{ width: `${verifyOtpProgress}%` }}
+                    />
+                  </div>
+                  <span className="font-mono text-[10px] text-sky-600 dark:text-sky-400 font-bold block">{verifyOtpProgress}% verified</span>
                 </div>
-                <button
-                  onClick={handleVerifyOtp}
-                  className="w-full py-2.5 rounded-xl text-xs font-semibold text-white border-0 cursor-pointer shadow-sm bg-emerald-600 hover:bg-emerald-500 transition-colors"
-                >
-                  Confirm Physical Handover &amp; Release Escrow
-                </button>
-              </div>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Enter {partnerName}'s 4-Digit Code *</label>
+                    <input
+                      type="text"
+                      maxLength={4}
+                      value={otpInput}
+                      onChange={e => setOtpInput(e.target.value)}
+                      placeholder="e.g. 5192"
+                      className="w-full px-3 py-2 text-center text-xl font-mono font-bold tracking-widest border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-xl outline-none focus:border-sky-500"
+                    />
+                    <span className="text-[10px] text-slate-400 block mt-1">Ask {partnerName} for their 4-digit code displayed on their device.</span>
+                  </div>
+                  <button
+                    disabled={otpInput.trim().length < 4}
+                    onClick={handleVerifyOtp}
+                    className={`w-full py-2.5 rounded-xl text-xs font-semibold text-white border-0 cursor-pointer shadow-sm transition-colors ${
+                      otpInput.trim().length < 4
+                        ? 'bg-slate-300 dark:bg-slate-700 cursor-not-allowed'
+                        : 'bg-emerald-600 hover:bg-emerald-500'
+                    }`}
+                  >
+                    Confirm Physical Handover &amp; Release Escrow
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         );

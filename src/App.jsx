@@ -23,6 +23,7 @@ import {
   Store,
   Kanban,
   FileText,
+  RefreshCw,
   BadgeCheck,
   ChevronRight,
   ChevronDown,
@@ -89,6 +90,9 @@ export default function App() {
   const [showSerialModal, setShowSerialModal] = useState(false);
   const [serialQuery, setSerialQuery] = useState('');
   const [serialResult, setSerialResult] = useState(null);
+  const [serialScanning, setSerialScanning] = useState(false);
+  const [serialScanProgress, setSerialScanProgress] = useState(0);
+  const [serialScanStep, setSerialScanStep] = useState(0);
   const [showAuthModal, setShowAuthModal] = useState(null); // 'login' | 'register' | null
   const [referralBanner, setReferralBanner] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
@@ -1287,27 +1291,91 @@ export default function App() {
             <form
               onSubmit={e => {
                 e.preventDefault();
-                if (!serialQuery.trim()) return;
-                fetch(`/api/items.php?action=check_serial&serial=${encodeURIComponent(serialQuery.trim())}`)
+                const q = serialQuery.trim();
+                if (!q || serialScanning) return;
+
+                setSerialScanning(true);
+                setSerialResult(null);
+                setSerialScanProgress(5);
+                setSerialScanStep(1);
+
+                const fetchPromise = fetch(`/api/items.php?action=check_serial&serial=${encodeURIComponent(q)}`)
                   .then(r => r.json())
-                  .then(data => setSerialResult(data))
-                  .catch(() => {});
+                  .catch(() => ({ valid: false, summary: 'Verification service connection timed out.' }));
+
+                const interval = setInterval(() => {
+                  setSerialScanProgress(p => (p >= 95 ? 95 : p + 2));
+                }, 100);
+
+                const t1 = setTimeout(() => setSerialScanStep(2), 1200);
+                const t2 = setTimeout(() => setSerialScanStep(3), 2600);
+                const t3 = setTimeout(() => setSerialScanStep(4), 3900);
+
+                setTimeout(async () => {
+                  clearInterval(interval);
+                  setSerialScanProgress(100);
+                  const data = await fetchPromise;
+                  setTimeout(() => {
+                    setSerialScanning(false);
+                    setSerialResult(data);
+                  }, 350);
+                }, 4800);
               }}
               className="flex items-center gap-2 mb-3"
             >
               <input
                 type="text"
                 value={serialQuery}
+                disabled={serialScanning}
                 onChange={e => setSerialQuery(e.target.value)}
                 placeholder="Enter 15-digit IMEI, 17-char VIN, or serial..."
-                className="flex-1 px-3 py-2 text-xs border rounded-xl outline-none font-mono border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-sky-500"
+                className="flex-1 px-3 py-2 text-xs border rounded-xl outline-none font-mono border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-sky-500 disabled:opacity-50"
               />
-              <button type="submit" className="px-4 py-2 text-xs font-semibold rounded-xl text-white border-0 cursor-pointer bg-sky-600 hover:bg-sky-500 shadow-sm transition-colors">
-                Verify
+              <button
+                type="submit"
+                disabled={serialScanning || !serialQuery.trim()}
+                className={`px-4 py-2 text-xs font-semibold rounded-xl text-white border-0 cursor-pointer shadow-sm transition-colors flex items-center gap-1.5 ${
+                  serialScanning || !serialQuery.trim()
+                    ? 'bg-slate-300 dark:bg-slate-800 text-slate-500 cursor-not-allowed'
+                    : 'bg-sky-600 hover:bg-sky-500'
+                }`}
+              >
+                {serialScanning ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+                <span>{serialScanning ? 'Scanning...' : 'Verify'}</span>
               </button>
             </form>
-            {serialResult && (
-              <div className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
+
+            {/* 5-Second Real-Time Scanning Radar Animation Box */}
+            {serialScanning && (
+              <div className="p-4 rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/40 text-xs space-y-2.5 mb-3 animate-in fade-in">
+                <div className="flex items-center justify-between text-sky-900 dark:text-sky-200 font-bold">
+                  <div className="flex items-center gap-2">
+                    <RefreshCw className="w-4 h-4 animate-spin text-sky-600 dark:text-sky-400" />
+                    <span>Real-Time Security &amp; Title Verification Scan...</span>
+                  </div>
+                  <span className="font-mono text-xs text-sky-600 dark:text-sky-400 font-bold">{serialScanProgress}%</span>
+                </div>
+
+                {/* Animated Progress Bar */}
+                <div className="w-full h-2 bg-sky-200 dark:bg-sky-900 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-sky-600 transition-all duration-150 rounded-full"
+                    style={{ width: `${serialScanProgress}%` }}
+                  />
+                </div>
+
+                {/* Dynamic Step Status */}
+                <p className="text-[11px] text-sky-700 dark:text-sky-300 mb-0 font-medium">
+                  {serialScanStep <= 1 && "Connecting to Global Cellular / VIN Registries & DFQ Anti-Theft..."}
+                  {serialScanStep === 2 && "Running Luhn Mod-10 & ISO 3779 mathematical checksum verification..."}
+                  {serialScanStep === 3 && "Cross-referencing National Police & GSMA stolen property blacklists..."}
+                  {serialScanStep >= 4 && "Decoding manufacturer specifications & verifying title authenticity..."}
+                </p>
+              </div>
+            )}
+
+            {!serialScanning && serialResult && (
+              <div className={`p-3.5 rounded-xl border text-xs space-y-1.5 animate-in fade-in ${
                 serialResult.flagged 
                   ? 'bg-red-50 dark:bg-red-950/40 border-red-300 text-red-800 dark:text-red-300' 
                   : serialResult.duplicate

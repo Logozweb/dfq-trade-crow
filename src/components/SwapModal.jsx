@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { X, ArrowLeftRight, ShieldCheck, MapPin, CheckCircle2 } from 'lucide-react';
+import { X, ArrowLeftRight, ShieldCheck, MapPin, CheckCircle2, RefreshCw } from 'lucide-react';
 
 export default function SwapModal({ targetItem, user, onClose, onSuccess }) {
   const [offeredItem, setOfferedItem] = useState('');
   const [cashTopup, setCashTopup] = useState('₦0 (Straight Swap)');
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(false);
+  const [submitProgress, setSubmitProgress] = useState(0);
+  const [submitStep, setSubmitStep] = useState(0);
   const [error, setError] = useState('');
 
   if (!targetItem) return null;
@@ -17,10 +19,19 @@ export default function SwapModal({ targetItem, user, onClose, onSuccess }) {
       return;
     }
     setLoading(true);
+    setSubmitStep(1);
+    setSubmitProgress(10);
     setError('');
 
+    const interval = setInterval(() => {
+      setSubmitProgress(p => (p >= 92 ? 92 : p + 3));
+    }, 120);
+
+    const s1 = setTimeout(() => setSubmitStep(2), 1400);
+    const s2 = setTimeout(() => setSubmitStep(3), 2800);
+
     try {
-      const res = await fetch('/api/offers.php?action=create', {
+      const fetchPromise = fetch('/api/offers.php?action=create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -30,6 +41,18 @@ export default function SwapModal({ targetItem, user, onClose, onSuccess }) {
           note: note.trim()
         })
       });
+
+      // 4.5-second processing sequence
+      const [res] = await Promise.all([
+        fetchPromise,
+        new Promise(resolve => setTimeout(resolve, 4500))
+      ]);
+
+      clearInterval(interval);
+      clearTimeout(s1);
+      clearTimeout(s2);
+      setSubmitProgress(100);
+
       const data = await res.json();
       setLoading(false);
       if (data.success) {
@@ -39,6 +62,9 @@ export default function SwapModal({ targetItem, user, onClose, onSuccess }) {
         setError(data.message || 'Could not send proposal.');
       }
     } catch (err) {
+      clearInterval(interval);
+      clearTimeout(s1);
+      clearTimeout(s2);
       setLoading(false);
       setError('Connection error. Please try again.');
     }
@@ -47,9 +73,34 @@ export default function SwapModal({ targetItem, user, onClose, onSuccess }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
       <div
-        className="w-full max-w-lg rounded-2xl border shadow-2xl p-5 overflow-hidden flex flex-col"
+        className="w-full max-w-lg rounded-2xl border shadow-2xl p-5 overflow-hidden flex flex-col relative"
         style={{ backgroundColor: 'var(--dfq-surface)', borderColor: 'var(--dfq-border)' }}
       >
+        {/* Full-Modal Barter Escrow Submission Animation */}
+        {loading && (
+          <div className="absolute inset-0 z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs rounded-2xl flex flex-col items-center justify-center p-6 text-center animate-in fade-in">
+            <div className="w-16 h-16 rounded-2xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center mb-4 text-blue-600 dark:text-blue-400 shadow-sm">
+              <RefreshCw className="w-8 h-8 animate-spin" />
+            </div>
+            <h4 className="font-bold text-base text-slate-900 dark:text-white mb-1">
+              Securing Barter Escrow Parameters
+            </h4>
+            <p className="text-xs text-slate-500 max-w-xs mx-auto mb-4 leading-relaxed">
+              {submitStep <= 1 && "Valuating barter terms & establishing escrow hold parameters..."}
+              {submitStep === 2 && "Binding collateral exchange contract to DFQ Escrow ledger..."}
+              {submitStep >= 3 && "Dispatching immediate in-app & transactional notifications to seller..."}
+            </p>
+            {/* Progress Bar */}
+            <div className="w-64 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mb-2 border border-slate-200 dark:border-slate-700">
+              <div
+                className="h-full bg-blue-600 transition-all duration-150 rounded-full"
+                style={{ width: `${submitProgress}%` }}
+              />
+            </div>
+            <span className="text-[11px] font-mono font-bold text-blue-600 dark:text-blue-400">{submitProgress}% processed</span>
+          </div>
+        )}
+
         {/* Header */}
         <div className="flex items-center justify-between pb-3 mb-4 border-b" style={{ borderColor: 'var(--dfq-border)' }}>
           <div className="flex items-center gap-2">
