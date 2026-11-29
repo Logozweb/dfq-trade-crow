@@ -11,7 +11,6 @@ export default function AuthModal({ initialMode = 'login', onClose, onSuccess })
   const [refCode, setRefCode] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [awaitingOtp, setAwaitingOtp] = useState(false);
-  const [devCode, setDevCode] = useState('');
   const [countdown, setCountdown] = useState(60);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -39,7 +38,6 @@ export default function AuthModal({ initialMode = 'login', onClose, onSuccess })
       if (data.success) {
         setCountdown(60);
         setSuccessMsg(`New 6-digit verification code sent to ${email}`);
-        if (data.devOtpCode) setDevCode(data.devOtpCode);
       } else {
         setError(data.message || 'Failed to resend code.');
       }
@@ -101,7 +99,6 @@ export default function AuthModal({ initialMode = 'login', onClose, onSuccess })
         setAwaitingOtp(true);
         setCountdown(60);
         setSuccessMsg(data.message || 'Verification code sent to your email.');
-        if (data.devOtpCode) setDevCode(data.devOtpCode);
         return;
       }
 
@@ -125,10 +122,8 @@ export default function AuthModal({ initialMode = 'login', onClose, onSuccess })
         {/* Header */}
         <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 dark:border-slate-800">
           <div>
-            <div className="flex items-center gap-1.5 mb-1">
-              <span className="p-1 rounded-md bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400">
-                <ShieldCheck className="w-4 h-4" />
-              </span>
+            <div className="flex items-center gap-2 mb-1">
+              <img src="/assets/img/dfq-logo.png" alt="DFQ Logo" className="w-6 h-6 object-contain shrink-0" />
               <h3 className="font-bold text-sm tracking-tight text-slate-900 dark:text-white">
                 {mode === 'login' ? 'Welcome Back' : awaitingOtp ? 'Verify Your Email' : 'Create Trader Account'}
               </h3>
@@ -213,23 +208,9 @@ export default function AuthModal({ initialMode = 'login', onClose, onSuccess })
                   autoFocus
                   value={otpCode}
                   onChange={e => setOtpCode(e.target.value.replace(/[^0-9]/g, ''))}
-                  placeholder="e.g. 542198"
                   className="w-full text-center text-lg tracking-widest font-mono font-bold px-3 py-2.5 border rounded-xl outline-none border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
                 />
               </div>
-
-              {devCode && (
-                <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-[11px] text-amber-800 dark:text-amber-300 flex items-center justify-between">
-                  <span>Dev Preview OTP: <strong>{devCode}</strong></span>
-                  <button
-                    type="button"
-                    onClick={() => setOtpCode(devCode)}
-                    className="text-[10px] font-bold text-sky-600 underline cursor-pointer bg-transparent border-0"
-                  >
-                    Auto-Fill
-                  </button>
-                </div>
-              )}
 
               <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
                 <span>{countdown > 0 ? `Resend code in ${countdown}s` : 'Didn’t get code?'}</span>

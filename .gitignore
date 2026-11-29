@@ -13,6 +13,7 @@ data/
 # User uploads (keep directory with .gitkeep)
 uploads/item_*
 uploads/receipt_*
+uploads/kyc_*
 
 # Environment & OS
 .env

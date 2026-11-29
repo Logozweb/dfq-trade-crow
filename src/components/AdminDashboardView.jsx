@@ -10,6 +10,7 @@ import Pagination from './Pagination';
 import AdminEditUserModal from './AdminEditUserModal';
 import AdminEditItemModal from './AdminEditItemModal';
 import AdminKycReviewModal from './AdminKycReviewModal';
+import AdminListingReviewModal from './AdminListingReviewModal';
 
 export default function AdminDashboardView({ onBackToMarketplace }) {
   const [activeTab, setActiveTab] = useState('kyc'); // 'kyc', 'listings', 'email_dispatcher', 'users', 'swaps', 'all_items'
@@ -34,6 +35,7 @@ export default function AdminDashboardView({ onBackToMarketplace }) {
   const [editingUser, setEditingUser] = useState(null);
   const [editingItem, setEditingItem] = useState(null);
   const [reviewingKyc, setReviewingKyc] = useState(null);
+  const [reviewingItem, setReviewingItem] = useState(null);
 
   // Email Dispatcher State
   const [saveResult, setSaveResult] = useState(null);
@@ -248,9 +250,12 @@ export default function AdminDashboardView({ onBackToMarketplace }) {
     }
   };
 
-  const handleRejectItem = async (id, title) => {
-    const reason = prompt(`Enter reason for rejecting listing "${title}":`, 'Item photo unclear or price inaccurate.');
-    if (!reason) return;
+  const handleRejectItem = async (id, title, customReason) => {
+    let reason = customReason;
+    if (!reason) {
+      reason = prompt(`Enter reason for rejecting listing "${title}":`, 'Item photo unclear or price estimate requires adjustment.');
+      if (!reason) return;
+    }
 
     setActionLoading(true);
     try {
@@ -521,13 +526,22 @@ export default function AdminDashboardView({ onBackToMarketplace }) {
         />
       )}
 
+      {/* Listing Review Details & Decision Popup Modal */}
+      {reviewingItem && (
+        <AdminListingReviewModal
+          item={reviewingItem}
+          onClose={() => setReviewingItem(null)}
+          onApprove={handleApproveItem}
+          onReject={handleRejectItem}
+          onEdit={(it) => setEditingItem(it)}
+        />
+      )}
+
       {/* Top Breadcrumb & Title */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="p-1 rounded bg-sky-100 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400">
-              <ShieldAlert className="w-4 h-4" />
-            </span>
+            <img src="/assets/img/dfq-logo.png" alt="DFQ Logo" className="w-6 h-6 object-contain shrink-0" />
             <span className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
               Administrative Control Center
             </span>
@@ -848,93 +862,134 @@ export default function AdminDashboardView({ onBackToMarketplace }) {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {paginatedPendingItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col justify-between shadow-xs"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
-                          Pending Admin Review
-                        </span>
-                        <span className="text-[11px] font-mono text-slate-400">#{item.id}</span>
-                      </div>
-
-                      <div className="aspect-video w-full rounded-xl bg-slate-100 dark:bg-slate-800 overflow-hidden mb-3">
-                        <img
-                          src={item.image_path}
-                          alt={item.title}
-                          className="w-full h-full object-cover"
-                          onError={(e) => { e.currentTarget.src = 'assets/img/phone.svg'; }}
-                        />
-                      </div>
-
-                      <h3 className="font-bold text-sm text-slate-900 dark:text-white mb-1">{item.title}</h3>
-                      <div className="text-[11px] text-slate-500 mb-2">
-                        Owner: <strong>{item.owner_name}</strong> ({item.location})
-                      </div>
-
-                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs space-y-1 mb-3">
-                        <div className="flex justify-between">
-                          <span className="text-slate-500">Mode:</span>
-                          <span className="font-semibold text-slate-800 dark:text-slate-200">{item.mode}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-500">Estimated Value:</span>
-                          <span className="font-bold text-sky-600 dark:text-sky-400">
-                            ₦{Number(item.est_value || 0).toLocaleString()}
-                          </span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-500">Wanted:</span>
-                          <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[160px]">
-                            {item.wanted}
-                          </span>
-                        </div>
-                        {item.serial_imei && (
-                          <div className="flex justify-between pt-1 border-t border-slate-200 dark:border-slate-700">
-                            <span className="text-slate-500">Serial/IMEI:</span>
-                            <span className="font-mono text-emerald-600 dark:text-emerald-400 font-bold">
-                              {item.serial_imei}
-                            </span>
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-500 font-semibold">
+                    <tr>
+                      <th className="py-3 px-4">Item Details</th>
+                      <th className="py-3 px-4">Submitting Trader</th>
+                      <th className="py-3 px-4">Category / Mode</th>
+                      <th className="py-3 px-4">Estimated Value</th>
+                      <th className="py-3 px-4">Verification</th>
+                      <th className="py-3 px-4">Submitted</th>
+                      <th className="py-3 px-4 text-right">Review &amp; Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {paginatedPendingItems.map((item) => (
+                      <tr
+                        key={item.id}
+                        onClick={() => setReviewingItem(item)}
+                        className="hover:bg-sky-50/40 dark:hover:bg-slate-800/40 cursor-pointer transition-colors group"
+                      >
+                        <td className="py-3.5 px-4">
+                          <div className="flex items-center gap-3">
+                            <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-slate-800 overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700">
+                              <img
+                                src={item.image_path}
+                                alt={item.title}
+                                className="w-full h-full object-cover"
+                                onError={(e) => { e.currentTarget.src = 'assets/img/phone.svg'; }}
+                              />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-bold text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors flex items-center gap-1.5">
+                                <span className="truncate max-w-[220px]">{item.title}</span>
+                                <span className="text-[10px] font-mono text-slate-400">#{item.id}</span>
+                              </div>
+                              <div className="text-[11px] text-slate-500 truncate max-w-[220px]">
+                                Wanted: <strong className="text-slate-700 dark:text-slate-300">{item.wanted}</strong>
+                              </div>
+                            </div>
                           </div>
-                        )}
-                      </div>
+                        </td>
 
-                      <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 mb-3">
-                        {item.description}
-                      </p>
-                    </div>
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-slate-800 dark:text-slate-200">{item.owner_name}</div>
+                          <div className="text-[11px] text-slate-400">{item.owner_phone || item.owner_email}</div>
+                          <span className={`inline-flex items-center gap-0.5 text-[10px] font-bold mt-0.5 ${
+                            (item.owner_kyc_tier || 1) >= 3
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : (item.owner_kyc_tier || 1) === 2
+                              ? 'text-sky-600 dark:text-sky-400'
+                              : 'text-slate-400'
+                          }`}>
+                            <ShieldCheck className="w-3 h-3" />
+                            Tier {item.owner_kyc_tier || 1}
+                          </span>
+                        </td>
 
-                    <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                      <button
-                        onClick={() => handleApproveItem(item.id, item.title)}
-                        disabled={actionLoading}
-                        className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs border-0 cursor-pointer shadow-xs flex items-center justify-center gap-1 transition-colors"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Approve & Publish</span>
-                      </button>
-                      <button
-                        onClick={() => setEditingItem(item)}
-                        className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-0 cursor-pointer"
-                        title="Edit Details Before Approving"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handleRejectItem(item.id, item.title)}
-                        disabled={actionLoading}
-                        className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-red-50 hover:text-red-600 dark:bg-slate-800 dark:hover:bg-red-950/50 text-slate-600 dark:text-slate-400 font-semibold text-xs border-0 cursor-pointer transition-colors"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                        <span>Reject</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                        <td className="py-3.5 px-4">
+                          <div className="font-medium text-slate-800 dark:text-slate-200">{item.category}</div>
+                          <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 mt-0.5 capitalize">
+                            {item.mode}
+                          </span>
+                        </td>
+
+                        <td className="py-3.5 px-4">
+                          <div className="font-extrabold text-sky-600 dark:text-sky-400">
+                            ₦{Number(item.est_value || 0).toLocaleString()}
+                          </div>
+                          <div className="text-[10px] text-slate-400">{item.location}</div>
+                        </td>
+
+                        <td className="py-3.5 px-4">
+                          {item.serial_imei ? (
+                            <span className="px-2 py-0.5 rounded-md font-mono text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                              IMEI: {item.serial_imei.slice(0, 8)}...
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-slate-400">No Serial/IMEI</span>
+                          )}
+                          {item.receipt_path && (
+                            <div className="text-[10px] text-emerald-600 font-semibold mt-0.5 flex items-center gap-0.5">
+                              <CheckCircle2 className="w-2.5 h-2.5" />
+                              Receipt Attached
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-4 text-slate-500 whitespace-nowrap">
+                          {new Date(item.created_at || Date.now()).toLocaleDateString('en-NG', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        </td>
+
+                        <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setReviewingItem(item)}
+                              className="px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 text-sky-700 dark:text-sky-300 font-bold text-xs border border-sky-200 dark:border-sky-800 cursor-pointer transition-colors flex items-center gap-1 shadow-xs"
+                              title="Inspect Every Detail in Full Popup"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Review Details</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleApproveItem(item.id, item.title)}
+                              disabled={actionLoading}
+                              className="p-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white border-0 cursor-pointer shadow-xs transition-colors"
+                              title="Approve & Publish Immediately"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleRejectItem(item.id, item.title)}
+                              disabled={actionLoading}
+                              className="p-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-600 dark:bg-slate-800 dark:hover:bg-rose-950/50 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 cursor-pointer transition-colors"
+                              title="Disapprove / Reject"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
               <Pagination
                 currentPage={listingApprovalPage}
@@ -1025,6 +1080,15 @@ export default function AdminDashboardView({ onBackToMarketplace }) {
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        {/* Inspect Full Listing Details Modal */}
+                        <button
+                          onClick={() => setReviewingItem(it)}
+                          className="p-1.5 rounded-lg text-slate-600 hover:text-sky-600 hover:bg-sky-50 dark:text-slate-400 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 bg-transparent cursor-pointer transition-colors"
+                          title="Inspect Full Listing Details"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+
                         {/* Requirement 2: Edit Listing */}
                         <button
                           onClick={() => setEditingItem(it)}
@@ -1406,7 +1470,7 @@ export default function AdminDashboardView({ onBackToMarketplace }) {
                           type="text"
                           value={emailSettings.smtp?.host || ''}
                           onChange={(e) => setEmailSettings(prev => ({ ...prev, smtp: { ...prev.smtp, host: e.target.value } }))}
-                          placeholder="e.g. mail.pauladisa.com or smtp.gmail.com"
+                          placeholder="e.g. mail.dfqtradescrow.com or smtp.gmail.com"
                           className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                         />
                       </div>
@@ -1466,7 +1530,7 @@ export default function AdminDashboardView({ onBackToMarketplace }) {
                           type="text"
                           value={emailSettings.smtp?.user || ''}
                           onChange={(e) => setEmailSettings(prev => ({ ...prev, smtp: { ...prev.smtp, user: e.target.value } }))}
-                          placeholder="e.g. security@pauladisa.com"
+                          placeholder="e.g. admin@dfqtradescrow.com"
                           className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                         />
                       </div>
@@ -1525,7 +1589,7 @@ export default function AdminDashboardView({ onBackToMarketplace }) {
                         type="text"
                         value={emailSettings.senderName || ''}
                         onChange={(e) => setEmailSettings(prev => ({ ...prev, senderName: e.target.value }))}
-                        placeholder="DFQ Trade Escrow Security"
+                        placeholder="DFQ Trade Escrow"
                         className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                       />
                     </div>
@@ -1537,7 +1601,7 @@ export default function AdminDashboardView({ onBackToMarketplace }) {
                         type="email"
                         value={emailSettings.senderEmail || ''}
                         onChange={(e) => setEmailSettings(prev => ({ ...prev, senderEmail: e.target.value }))}
-                        placeholder="no-reply@dfqtradecrow.com"
+                        placeholder="admin@dfqtradescrow.com"
                         className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                       />
                     </div>

@@ -44,9 +44,11 @@ export default function AdminLoginView({ onAdminAuthenticated, onBackToMarketpla
         <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-sky-600 via-sky-400 to-sky-600" />
 
         <div className="text-center mb-8">
-          <div className="w-14 h-14 rounded-2xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-sky-600 dark:text-sky-400 flex items-center justify-center mx-auto mb-4 shadow-sm">
-            <ShieldCheck className="w-7 h-7" />
-          </div>
+          <img
+            src="/assets/img/dfq-logo.png"
+            alt="DFQ Trade Escrow"
+            className="w-16 h-16 object-contain mx-auto mb-3 drop-shadow-md"
+          />
           <h1 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
             Administrator Gateway
           </h1>

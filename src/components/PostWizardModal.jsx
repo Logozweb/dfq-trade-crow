@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, ArrowRight, ArrowLeft, Upload, ShieldCheck, CheckCircle2, QrCode, Calculator, BadgeCheck } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, ArrowRight, ArrowLeft, Upload, ShieldCheck, CheckCircle2, QrCode, Calculator, BadgeCheck, AlertTriangle, RefreshCw, XCircle } from 'lucide-react';
 
 export default function PostWizardModal({ user, onClose, onSuccess }) {
   const [step, setStep] = useState(1);
@@ -14,12 +14,37 @@ export default function PostWizardModal({ user, onClose, onSuccess }) {
   const [pawnAdvance, setPawnAdvance] = useState('');
   const [pawnDays, setPawnDays] = useState('14');
   const [serialImei, setSerialImei] = useState('');
-  const [serialStatus, setSerialStatus] = useState(null);
+  const [serialVerification, setSerialVerification] = useState(null);
+  const [checkingSerial, setCheckingSerial] = useState(false);
   const [photos, setPhotos] = useState([]);
   const [photoPreviews, setPhotoPreviews] = useState([]);
   const [receiptFile, setReceiptFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    const q = serialImei.trim();
+    if (!q || q.length < 5) {
+      setSerialVerification(null);
+      setCheckingSerial(false);
+      return;
+    }
+
+    setCheckingSerial(true);
+    const timer = setTimeout(() => {
+      fetch(`/api/items.php?action=check_serial&serial=${encodeURIComponent(q)}`)
+        .then(r => r.json())
+        .then(data => {
+          setCheckingSerial(false);
+          setSerialVerification(data);
+        })
+        .catch(() => {
+          setCheckingSerial(false);
+        });
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [serialImei]);
 
   const handlePhotoSelect = (e) => {
     const files = Array.from(e.target.files || []).slice(0, 4);
@@ -253,6 +278,11 @@ export default function PostWizardModal({ user, onClose, onSuccess }) {
                     className="w-full px-3 py-2 text-xs border rounded-lg outline-none"
                     style={{ backgroundColor: 'var(--dfq-surface)', borderColor: 'var(--dfq-border-strong)', color: 'var(--dfq-text)' }}
                   />
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 block">
+                    {user?.kyc_tier >= 3 || user?.is_admin
+                      ? '✨ Tier 3 Pro Storefront: Unlimited item valuation'
+                      : '🛡️ Tier 2: Max ₦1,500,000 per listing • 10 active items'}
+                  </span>
                 </div>
               </div>
 
@@ -318,19 +348,75 @@ export default function PostWizardModal({ user, onClose, onSuccess }) {
           {step === 3 && (
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--dfq-text)' }}>
-                  Device Serial / IMEI / VIN (Anti-Theft Check)
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold" style={{ color: 'var(--dfq-text)' }}>
+                    Device Serial / IMEI / VIN (Anti-Theft Check)
+                  </label>
+                  {checkingSerial && (
+                    <span className="text-[11px] text-sky-600 flex items-center gap-1 font-medium">
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                      <span>Verifying format &amp; registry...</span>
+                    </span>
+                  )}
+                </div>
                 <input
                   type="text"
                   value={serialImei}
                   onChange={e => setSerialImei(e.target.value)}
-                  placeholder="Enter device serial or 15-digit IMEI (Optional)..."
+                  placeholder="e.g. 15-digit IMEI (phones), 17-char VIN (cars), or device serial..."
                   className="w-full px-3 py-2 text-xs border rounded-lg outline-none font-mono"
                   style={{ backgroundColor: 'var(--dfq-surface)', borderColor: 'var(--dfq-border-strong)', color: 'var(--dfq-text)' }}
                 />
+
+                {/* Live Real-Time Verification Badge */}
+                {serialVerification && serialImei.trim().length >= 5 && (
+                  <div className="mt-2">
+                    {serialVerification.flagged ? (
+                      <div className="p-2.5 rounded-xl border border-red-300 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 text-xs flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                        <div>
+                          <strong className="block font-bold">Anti-Theft Flag Warning:</strong>
+                          <span>This hardware identifier has been reported flagged or stolen. It cannot be listed on DFQ Trade Escrow.</span>
+                        </div>
+                      </div>
+                    ) : serialVerification.duplicate ? (
+                      <div className="p-2.5 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div>
+                          <strong className="block font-bold">Duplicate Hardware Listing:</strong>
+                          <span>Another active listing already exists with this identical {serialVerification.type || 'serial'}.</span>
+                        </div>
+                      </div>
+                    ) : serialVerification.valid ? (
+                      <div className="p-2.5 rounded-xl border border-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-xs flex items-start gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <div>
+                          <div className="font-bold flex items-center gap-1.5">
+                            <span>Authentic {serialVerification.type} Verified</span>
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-200 dark:bg-emerald-900 text-emerald-900 dark:text-emerald-100 uppercase tracking-wider font-extrabold">Passed</span>
+                          </div>
+                          <span className="text-[11px] block mt-0.5">
+                            {serialVerification.type === 'VIN' && serialVerification.details?.make && (
+                              <span>Manufacturer: <strong>{serialVerification.details.make}</strong> {serialVerification.details.model ? `(${serialVerification.details.year} ${serialVerification.details.model})` : ''} &bull; </span>
+                            )}
+                            {serialVerification.type === 'IMEI' && (
+                              <span>Format: <strong>Luhn Mod-10 Checksum Verified</strong> ({serialVerification.details?.bodyDesc || 'Cellular Device'}) &bull; </span>
+                            )}
+                            Clean on DFQ Anti-Theft Registry.
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="p-2 rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 text-xs flex items-center gap-2">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span>{serialVerification.summary || 'Check digit verification pending.'}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <span className="text-[11px] text-slate-500 mt-1 block">
-                  Serial numbers are screened automatically against DFQ anti-theft and pawn registers.
+                  Serial numbers, IMEIs, and VINs are screened algorithmically against Luhn/ISO 3779 standards and DFQ Anti-Theft registers.
                 </span>
               </div>
 

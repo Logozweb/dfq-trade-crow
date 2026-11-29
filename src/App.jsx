@@ -340,9 +340,11 @@ export default function App() {
               }}
               className="flex items-center gap-2.5 bg-transparent border-0 text-left cursor-pointer p-0 group shrink-0 flex-nowrap"
             >
-              <div className="w-8 h-8 rounded-lg bg-sky-600 flex items-center justify-center text-white shadow-sm shadow-sky-500/25 group-hover:scale-105 transition-transform shrink-0">
-                <ArrowLeftRight className="w-4 h-4 shrink-0" />
-              </div>
+              <img
+                src="/assets/img/dfq-logo.png"
+                alt="DFQ Trade Escrow"
+                className="w-9 h-9 object-contain group-hover:scale-105 transition-transform shrink-0"
+              />
               <span className="font-extrabold text-[15px] sm:text-base tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0">
                 DFQ <span className="text-sky-600 dark:text-sky-400">Trade Escrow</span>
               </span>
@@ -668,7 +670,12 @@ export default function App() {
       )}
 
       {activeView === 'tradedesk' && (
-        <TradeDeskView user={user} onOpenChat={(it) => openChatFor(it)} />
+        <TradeDeskView
+          user={user}
+          onOpenChat={(it) => openChatFor(it)}
+          onOpenAuth={() => setShowAuthModal(true)}
+          onOpenPostListing={handleOpenPostListing}
+        />
       )}
 
       {activeView === 'storefront' && (
@@ -1267,15 +1274,15 @@ export default function App() {
           <div className="w-full max-w-md rounded-2xl border p-5 shadow-2xl bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100">
             <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2 font-bold text-sm text-slate-900 dark:text-white">
-                <QrCode className="w-4 h-4 text-sky-500" />
-                <span>Verify Device Serial / IMEI</span>
+                <ShieldCheck className="w-4 h-4 text-sky-500" />
+                <span>Anti-Theft IMEI / VIN / Serial Verifier</span>
               </div>
               <button onClick={() => setShowSerialModal(false)} className="text-slate-400 hover:text-slate-600 border-0 bg-transparent cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <p className="text-xs mb-3 text-slate-500">
-              Screen smartphones, laptops, consoles, and vehicles against DFQ anti-theft records before committing to a swap.
+              Screen smartphones, laptops, electronics, and vehicles against mathematical authenticity (Luhn/ISO 3779) and DFQ anti-theft records.
             </p>
             <form
               onSubmit={e => {
@@ -1292,26 +1299,53 @@ export default function App() {
                 type="text"
                 value={serialQuery}
                 onChange={e => setSerialQuery(e.target.value)}
-                placeholder="Enter 15-digit IMEI or serial..."
-                className="flex-1 px-3 py-2 text-xs border rounded-xl outline-none border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-sky-500"
+                placeholder="Enter 15-digit IMEI, 17-char VIN, or serial..."
+                className="flex-1 px-3 py-2 text-xs border rounded-xl outline-none font-mono border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-sky-500"
               />
-              <button type="submit" className="px-4 py-2 text-xs font-semibold rounded-xl text-white border-0 cursor-pointer bg-sky-600 hover:bg-sky-500 shadow-sm">
-                Scan
+              <button type="submit" className="px-4 py-2 text-xs font-semibold rounded-xl text-white border-0 cursor-pointer bg-sky-600 hover:bg-sky-500 shadow-sm transition-colors">
+                Verify
               </button>
             </form>
             {serialResult && (
-              <div className={`p-3 rounded-xl border text-xs ${serialResult.flagged ? 'bg-red-50 dark:bg-red-950/40 border-red-200 text-red-700 dark:text-red-400' : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 text-emerald-700 dark:text-emerald-400'}`}>
+              <div className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
+                serialResult.flagged 
+                  ? 'bg-red-50 dark:bg-red-950/40 border-red-300 text-red-800 dark:text-red-300' 
+                  : serialResult.duplicate
+                  ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 text-amber-800 dark:text-amber-300'
+                  : serialResult.valid 
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 text-emerald-800 dark:text-emerald-300'
+                  : 'bg-slate-50 dark:bg-slate-800 border-slate-300 text-slate-700 dark:text-slate-300'
+              }`}>
                 {serialResult.flagged ? (
-                  <div className="font-semibold flex items-center gap-1.5">
+                  <div className="font-bold flex items-center gap-1.5 text-red-700 dark:text-red-400">
                     <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
-                    <span>WARNING: This Serial/IMEI has been reported flagged or stolen. Do NOT proceed!</span>
+                    <span>WARNING: This hardware identifier has been reported FLAGGED or STOLEN. Do NOT proceed!</span>
+                  </div>
+                ) : serialResult.duplicate ? (
+                  <div className="font-semibold flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+                    <span>Notice: This {serialResult.type || 'identifier'} is already tied to an active trade listing on DFQ.</span>
                   </div>
                 ) : (
                   <div className="font-semibold flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-                    <span>Clean Record: Zero theft reports found on DFQ Trade Escrow records.</span>
+                    <span>{serialResult.valid ? `Authentic ${serialResult.type} Checksum Passed` : 'Clean Record on DFQ Registry'}</span>
                   </div>
                 )}
+
+                <div className="text-[11px] text-slate-600 dark:text-slate-400 pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
+                  {serialResult.type === 'VIN' && serialResult.details?.make && (
+                    <div className="mb-0.5">
+                      <strong>Automaker:</strong> {serialResult.details.make} {serialResult.details.model ? `(${serialResult.details.year} ${serialResult.details.model})` : ''} &bull; Origin: {serialResult.details.country}
+                    </div>
+                  )}
+                  {serialResult.type === 'IMEI' && (
+                    <div className="mb-0.5">
+                      <strong>Device Allocation:</strong> {serialResult.details?.bodyDesc || 'Cellular Handset'} (TAC: {serialResult.details?.tac})
+                    </div>
+                  )}
+                  <div><strong>Registry Status:</strong> {serialResult.summary}</div>
+                </div>
               </div>
             )}
           </div>
@@ -1324,9 +1358,11 @@ export default function App() {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8 pb-8 border-b border-slate-100 dark:border-slate-800">
             <div className="md:col-span-2">
               <div className="flex items-center gap-2 font-bold text-base mb-2 text-slate-900 dark:text-white">
-                <div className="w-6 h-6 rounded-lg bg-sky-600 flex items-center justify-center text-white font-bold shadow-xs">
-                  <ArrowLeftRight className="w-3.5 h-3.5" />
-                </div>
+                <img
+                  src="/assets/img/dfq-logo.png"
+                  alt="DFQ Trade Escrow"
+                  className="w-7 h-7 object-contain shrink-0"
+                />
                 <span>DFQ Trade Escrow</span>
               </div>
               <p className="text-xs max-w-sm text-slate-500 dark:text-slate-400 leading-relaxed">

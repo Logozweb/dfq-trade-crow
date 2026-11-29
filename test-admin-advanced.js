@@ -36,6 +36,7 @@ async function runTests() {
   if (!cookie) throw new Error('No admin session cookie returned.');
   const sessionCookie = cookie[0].split(';')[0];
 
+  const { db } = require('./server/db');
   console.log('\n--- 2. Create Dummy User for Admin Tests ---');
   const testEmail = `testuser_${Date.now()}@example.com`;
   // Send OTP
@@ -46,7 +47,7 @@ async function runTests() {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' }
   }, { email: testEmail, name: 'Advanced Test User' });
-  const otpCode = otpRes.data.devOtpCode;
+  const otpCode = otpRes.data.devOtpCode || db.prepare('SELECT code FROM otps WHERE email = ? ORDER BY id DESC LIMIT 1').get(testEmail).code;
 
   // Register
   const regRes = await request({

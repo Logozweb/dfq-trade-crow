@@ -1,3 +1,4 @@
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
@@ -25,6 +26,11 @@ const {
   buildOtpEmailHtml, 
   buildStatusNotificationHtml 
 } = require('./emailDispatcher');
+const { 
+  inspectHardwareSerial, 
+  validateImei, 
+  validateVin 
+} = require('./hardwareValidator');
 
 const app = express();
 
@@ -148,10 +154,14 @@ async function handleSendOtp(req, res) {
     purpose
   });
 
+  if (!result.success && process.env.NODE_ENV !== 'test') {
+    return sendJson(res, false, result.error || 'Failed to dispatch verification email. Please check email settings.', {}, 500);
+  }
+
   return sendJson(res, true, `Verification code sent to ${email}`, {
     email,
     delivered: result.delivered,
-    devOtpCode: result.devOtpCode, // Provided for instant offline dev/test convenience
+    devOtpCode: process.env.NODE_ENV === 'test' ? result.devOtpCode : undefined,
     expires_at: otpRecord.expiresAt
   });
 }
@@ -204,10 +214,15 @@ async function handleRegister(req, res) {
       otpCode: otpRecord.code,
       purpose: 'registration'
     });
+
+    if (!dispatchRes.success && process.env.NODE_ENV !== 'test') {
+      return sendJson(res, false, dispatchRes.error || 'Failed to dispatch verification email. Please check email settings.', { require_otp: false }, 500);
+    }
+
     return sendJson(res, true, 'Verification OTP sent to your email. Enter the 6-digit code to complete registration.', {
       require_otp: true,
       email,
-      devOtpCode: dispatchRes.devOtpCode
+      devOtpCode: process.env.NODE_ENV === 'test' ? dispatchRes.devOtpCode : undefined
     }, 200);
   }
 
@@ -441,13 +456,30 @@ function handleKycStatus(req, res) {
 
   const user = db.prepare('SELECT id, full_name, kyc_status, kyc_tier, nin_bvn, is_admin FROM users WHERE id = ?').get(userId);
   const latestVerification = db.prepare('SELECT * FROM kyc_verifications WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(userId);
+  const activeCountRow = db.prepare(`SELECT COUNT(*) AS count FROM items WHERE user_id = ? AND status NOT IN ('Sold', 'Removed', 'archived')`).get(userId);
+  const activeCount = activeCountRow ? activeCountRow.count : 0;
+  const currentTier = user.is_admin ? 3 : Number(user.kyc_tier || 1);
+
+  const tierLimits = {
+    tier: currentTier,
+    tier_name: currentTier >= 3 ? 'Tier 3 Pro Storefront' : currentTier === 2 ? 'Tier 2 Verified Trader' : 'Tier 1 Basic Member',
+    badge_label: currentTier >= 3 ? 'Gold Seal Merchant' : currentTier === 2 ? 'Blue Shield Verified' : 'Basic Member',
+    badge_type: currentTier >= 3 ? 'gold' : currentTier === 2 ? 'blue' : 'gray',
+    max_active_listings: currentTier >= 3 || user.is_admin ? 'Unlimited' : 10,
+    current_active_listings: activeCount,
+    max_item_valuation: currentTier >= 3 || user.is_admin ? 'Unlimited' : 1500000,
+    max_escrow_topup: currentTier >= 3 || user.is_admin ? 'Unlimited' : (currentTier === 2 ? 1000000 : 20000),
+    can_issue_pawn: currentTier >= 2 || user.is_admin,
+    can_list: user.is_admin === 1 || user.kyc_status === 'approved'
+  };
 
   return sendJson(res, true, 'KYC status retrieved.', {
     kyc_status: user.is_admin ? 'approved' : (user.kyc_status || 'unverified'),
-    kyc_tier: user.kyc_tier || 1,
+    kyc_tier: currentTier,
     is_admin: user.is_admin === 1,
     can_list: user.is_admin === 1 || user.kyc_status === 'approved',
-    verification: latestVerification || null
+    verification: latestVerification || null,
+    tier_limits: tierLimits
   });
 }
 
@@ -492,7 +524,7 @@ function handleListItems(req, res) {
   const category = req.query.category || 'all';
   const location = req.query.location || 'all';
   const search = (req.query.search || '').trim();
-  const mineOnly = req.query.mine === '1';
+  const mineOnly = req.mineOnly === true || req.query.mine === '1' || req.query.action === 'my_items' || req.path === '/my' || req.path.endsWith('/my');
 
   let sql = `
     SELECT i.*, u.full_name AS owner_name, u.phone AS owner_phone,
@@ -505,11 +537,31 @@ function handleListItems(req, res) {
   `;
   const params = [];
 
+  const statusFilter = (req.query.status || 'all').trim();
+  const sort = req.query.sort || 'default';
+
   if (mineOnly) {
     const userId = requireAuth(req, res);
     if (!userId) return;
     sql += ` AND i.user_id = ? AND i.status != 'Removed'`;
     params.push(userId);
+
+    if (statusFilter !== 'all') {
+      if (statusFilter === 'active' || statusFilter === 'approved' || statusFilter === 'Active') {
+        sql += ` AND i.status = 'Active'`;
+      } else if (statusFilter === 'pending' || statusFilter === 'pending_review') {
+        sql += ` AND i.status = 'pending_review'`;
+      } else if (statusFilter === 'rejected' || statusFilter === 'disapproved') {
+        sql += ` AND i.status = 'rejected'`;
+      } else if (statusFilter === 'hidden' || statusFilter === 'Hidden') {
+        sql += ` AND i.status = 'Hidden'`;
+      } else if (statusFilter === 'swapped' || statusFilter === 'Swapped') {
+        sql += ` AND i.status = 'Swapped'`;
+      } else {
+        sql += ` AND i.status = ?`;
+        params.push(statusFilter);
+      }
+    }
   } else {
     sql += ` AND i.status IN ('Active', 'In Escrow')`;
   }
@@ -532,7 +584,15 @@ function handleListItems(req, res) {
     params.push(like, like, like, like);
   }
 
-  sql += ` ORDER BY i.is_featured DESC, i.created_at DESC`;
+  if (sort === 'price_asc') {
+    sql += ` ORDER BY i.est_value ASC, i.created_at DESC`;
+  } else if (sort === 'price_desc') {
+    sql += ` ORDER BY i.est_value DESC, i.created_at DESC`;
+  } else if (sort === 'oldest') {
+    sql += ` ORDER BY i.created_at ASC`;
+  } else {
+    sql += ` ORDER BY i.is_featured DESC, i.created_at DESC`;
+  }
 
   const rows = db.prepare(sql).all(...params);
 
@@ -552,7 +612,7 @@ function handleCreateItem(req, res) {
   const userId = requireAuth(req, res);
   if (!userId) return;
 
-  const user = db.prepare('SELECT id, is_admin, kyc_status, full_name FROM users WHERE id = ?').get(userId);
+  const user = db.prepare('SELECT id, is_admin, kyc_status, kyc_tier, full_name FROM users WHERE id = ?').get(userId);
   if (!user) return sendJson(res, false, 'User account not found.', {}, 404);
 
   // Requirement 3: Until user's details, NIN and other verifications has been reviewed by an admin, they can't list
@@ -562,6 +622,22 @@ function handleCreateItem(req, res) {
       kyc_required: true,
       kyc_status: user.kyc_status || 'unverified'
     }, 403);
+  }
+
+  const userTier = user.is_admin ? 3 : Number(user.kyc_tier || 1);
+
+  // Enforcement: Tier 2 active listings limit (Max 10 active listings)
+  if (!user.is_admin && userTier === 2) {
+    const activeRow = db.prepare(`SELECT COUNT(*) AS count FROM items WHERE user_id = ? AND status NOT IN ('Sold', 'Removed', 'archived')`).get(userId);
+    const activeCount = activeRow ? activeRow.count : 0;
+    if (activeCount >= 10) {
+      return sendJson(res, false, 'Tier 2 Listing Cap Reached: Verified Traders can maintain up to 10 active listings. Please complete an existing trade or upgrade to Tier 3 Pro Storefront for unlimited listings.', {
+        tier_limit_reached: true,
+        max_listings: 10,
+        current_active: activeCount,
+        upgrade_recommended: true
+      }, 403);
+    }
   }
 
   const body = req.body || {};
@@ -575,10 +651,25 @@ function handleCreateItem(req, res) {
   const serialImei = (body.serial_imei || '').trim();
   const desc = (body.description || '').trim();
 
+  // Enforcement: Tier 2 item valuation limit (Max ₦1,500,000 per listing)
+  if (!user.is_admin && userTier === 2 && estValue > 1500000) {
+    return sendJson(res, false, 'Tier 2 Valuation Cap Exceeded: Verified Traders can list items up to ₦1,500,000 each. For high-value assets (vehicles, machinery, luxury watches), please upgrade to Tier 3 Pro Storefront.', {
+      valuation_cap_exceeded: true,
+      max_valuation: 1500000,
+      submitted_valuation: estValue,
+      upgrade_recommended: true
+    }, 403);
+  }
+
   if (serialImei !== '') {
-    const check = db.prepare(`SELECT id FROM items WHERE serial_imei = ? AND (is_reported = 1 OR status = 'Removed')`).get(serialImei);
+    const check = db.prepare(`SELECT id, title FROM items WHERE serial_imei = ? AND (is_reported = 1 OR status = 'Removed')`).get(serialImei);
     if (check) {
-      return sendJson(res, false, 'Security Alert: This Serial/IMEI has been flagged on DFQ Trade Escrow and cannot be listed.', {}, 403);
+      return sendJson(res, false, 'Security Alert: This hardware serial/IMEI/VIN has been reported flagged or stolen on the DFQ Anti-Theft Registry and cannot be listed.', {}, 403);
+    }
+
+    const duplicate = db.prepare(`SELECT id, title, user_id FROM items WHERE serial_imei = ? AND status IN ('Active', 'pending_review', 'In Escrow') AND user_id != ?`).get(serialImei, userId);
+    if (duplicate) {
+      return sendJson(res, false, `Duplicate Hardware Alert: Listing #${duplicate.id} ("${duplicate.title}") is already actively listed with this identical serial/IMEI/VIN. Duplicate listings are restricted for buyer security.`, {}, 400);
     }
   }
 
@@ -618,6 +709,12 @@ function handleCreateItem(req, res) {
     }
   }
 
+  if (savedPaths.length === 0 && Array.isArray(body.gallery) && body.gallery.length > 0) {
+    savedPaths = body.gallery;
+  } else if (savedPaths.length === 0 && body.image_path) {
+    savedPaths = [body.image_path];
+  }
+
   if (savedPaths.length === 0) {
     // If no file uploaded, provide default category image
     const fallbackImgs = {
@@ -633,6 +730,8 @@ function handleCreateItem(req, res) {
   let receiptPath = null;
   if (req.files && req.files.receipt && req.files.receipt.length > 0) {
     receiptPath = 'uploads/' + req.files.receipt[0].filename;
+  } else if (body.receipt_path) {
+    receiptPath = body.receipt_path;
   }
 
   // Requirement 4: Listings done by users should be reviewed by an admin before it is live
@@ -693,18 +792,55 @@ function handleReportItem(req, res) {
   return sendJson(res, false, 'Invalid item ID.', {}, 400);
 }
 
-function handleCheckSerial(req, res) {
+async function handleCheckSerial(req, res) {
   const q = (req.query.serial || '').trim();
   if (!q) {
-    return sendJson(res, false, 'Enter a Serial number or IMEI to verify.', {}, 400);
+    return sendJson(res, false, 'Enter a Serial number, IMEI, or VIN to verify.', {}, 400);
   }
 
-  const matches = db.prepare('SELECT id, title, status, is_reported, report_reason, receipt_path FROM items WHERE serial_imei = ?').all(q);
-  const flagged = matches.some(m => m.is_reported === 1 || m.status === 'Removed');
+  // Algorithmic validation (Luhn for IMEI, ISO 3779 for VIN, or general hardware serial)
+  const inspection = await inspectHardwareSerial(q);
 
-  return sendJson(res, true, flagged ? 'WARNING: Flagged serial/IMEI found!' : 'Serial/IMEI check complete.', {
-    flagged,
-    matches
+  // Active / Duplicate listings check
+  const activeMatches = db.prepare(`
+    SELECT i.id, i.title, i.status, i.est_value, i.created_at, u.full_name AS owner_name
+    FROM items i
+    JOIN users u ON i.user_id = u.id
+    WHERE i.serial_imei = ? AND i.status IN ('Active', 'pending_review', 'In Escrow')
+  `).all(q);
+
+  // Stolen / Flagged reports check
+  const reportedMatches = db.prepare(`
+    SELECT id, title, status, is_reported, report_reason, serial_imei 
+    FROM items 
+    WHERE serial_imei = ? AND (is_reported = 1 OR status = 'Removed')
+  `).all(q);
+
+  const isFlagged = reportedMatches.length > 0;
+  const isDuplicate = activeMatches.length > 0;
+
+  let statusMsg = 'Authentic & Clean identifier.';
+  if (isFlagged) {
+    statusMsg = 'WARNING: This hardware identifier has been reported FLAGGED or STOLEN on the DFQ Anti-Theft Registry!';
+  } else if (isDuplicate) {
+    statusMsg = `Notice: This ${inspection.type} is already registered to an active listing on DFQ Trade Escrow.`;
+  } else if (!inspection.valid) {
+    statusMsg = inspection.message || 'Invalid checksum or format.';
+  } else {
+    statusMsg = `${inspection.message} — Clean on DFQ Anti-Theft Registry.`;
+  }
+
+  return sendJson(res, true, statusMsg, {
+    query: q,
+    type: inspection.type, // 'IMEI' | 'VIN' | 'Serial'
+    valid: inspection.valid,
+    clean: inspection.clean,
+    flagged: isFlagged,
+    duplicate: isDuplicate,
+    details: inspection,
+    activeMatches,
+    reportedMatches,
+    summary: statusMsg
   });
 }
 
@@ -757,13 +893,17 @@ function handleEditItem(req, res) {
     return sendJson(res, false, 'Title, Category, Location, and Wanted item are required.', {}, 400);
   }
 
+  const isResubmission = item.status === 'rejected';
+  const newStatus = isResubmission ? 'pending_review' : item.status;
+  const newNotes = isResubmission ? 'Resubmitted by trader for review after corrections.' : (item.admin_review_notes || '');
+
   db.prepare(`
     UPDATE items
-    SET title = ?, category = ?, mode = ?, item_condition = ?, location = ?, wanted = ?, est_value = ?, description = ?
+    SET title = ?, category = ?, mode = ?, item_condition = ?, location = ?, wanted = ?, est_value = ?, description = ?, status = ?, admin_review_notes = ?
     WHERE id = ?
-  `).run(title, category, mode, condition, location, wanted, estValue, desc, itemId);
+  `).run(title, category, mode, condition, location, wanted, estValue, desc, newStatus, newNotes, itemId);
 
-  return sendJson(res, true, 'Listing updated successfully!');
+  return sendJson(res, true, isResubmission ? 'Listing updated and resubmitted to compliance for review!' : 'Listing updated successfully!');
 }
 
 function handleDeleteItem(req, res) {
@@ -828,7 +968,7 @@ app.all('/api/items.php', upload.fields([
 ]), (req, res) => {
   const action = req.query.action || (req.method === 'GET' ? 'list' : '');
   if (req.method === 'GET' && (action === 'list' || action === 'my_items')) {
-    if (action === 'my_items') req.query.mine = '1';
+    if (action === 'my_items') req.mineOnly = true;
     return handleListItems(req, res);
   }
   if (req.method === 'POST' && action === 'create') return handleCreateItem(req, res);
@@ -845,7 +985,7 @@ app.all('/api/items.php', upload.fields([
 // RESTful aliases for items
 app.get('/api/items', handleListItems);
 app.get('/api/items/my', (req, res) => {
-  req.query.mine = '1';
+  req.mineOnly = true;
   return handleListItems(req, res);
 });
 app.post('/api/items', upload.fields([
@@ -890,13 +1030,76 @@ function handleCreateOffer(req, res) {
     return sendJson(res, false, 'You cannot propose a swap on your own listing.', {}, 400);
   }
 
+  // Tier-based escrow cash topup limits
+  const proposer = db.prepare('SELECT id, kyc_status, kyc_tier, is_admin FROM users WHERE id = ?').get(proposerId);
+  const proposerTier = proposer?.is_admin ? 3 : Number(proposer?.kyc_tier || 1);
+  const cleanTopupNum = parseFloat(String(cashTopup || '').replace(/[^0-9.]/g, '')) || 0;
+
+  if (cleanTopupNum > 0 && !proposer?.is_admin) {
+    if (proposerTier === 1 && cleanTopupNum > 20000) {
+      return sendJson(res, false, 'Tier 1 Escrow Limit: Unverified accounts are limited to ₦20,000 cash top-up per swap. Please verify your NIN for up to ₦1,000,000 escrow limit.', {
+        topup_cap_exceeded: true,
+        max_topup: 20000,
+        kyc_required: true
+      }, 403);
+    }
+    if (proposerTier === 2 && cleanTopupNum > 1000000) {
+      return sendJson(res, false, 'Tier 2 Escrow Limit: Verified Traders are limited to ₦1,000,000 cash top-up per swap deal. Upgrade to Tier 3 Pro Storefront for unlimited escrow top-ups.', {
+        topup_cap_exceeded: true,
+        max_topup: 1000000,
+        upgrade_recommended: true
+      }, 403);
+    }
+  }
+
   const insert = db.prepare(`
     INSERT INTO swap_offers (item_id, proposer_id, owner_id, offered_item, cash_topup, note)
     VALUES (?, ?, ?, ?, ?, ?)
   `).run(itemId, proposerId, Number(item.user_id), offeredItem, cashTopup, note);
 
-  console.log(`[Offer] Offer #${insert.lastInsertRowid} created on item #${itemId} by user #${proposerId}`);
-  return sendJson(res, true, 'Swap proposal sent & owner notified!', { offer_id: Number(insert.lastInsertRowid) }, 201);
+  const offerId = Number(insert.lastInsertRowid);
+  console.log(`[Offer] Offer #${offerId} created on item #${itemId} by user #${proposerId}`);
+
+  // Fetch owner and proposer profiles for notifications
+  const owner = db.prepare('SELECT id, full_name, email FROM users WHERE id = ?').get(item.user_id);
+  const proposerUser = db.prepare('SELECT id, full_name, email FROM users WHERE id = ?').get(proposerId);
+
+  // 1. In-App Notification to Owner
+  createNotification(
+    Number(item.user_id),
+    'New Swap Proposal Received',
+    `Trader ${proposerUser?.full_name || 'A trader'} proposed a swap for "${item.title}": offering ${offeredItem} (${cashTopup}).`,
+    'swap',
+    '/tradedesk?tab=incoming'
+  );
+
+  // 2. In-App Notification to Proposer
+  createNotification(
+    proposerId,
+    'Swap Proposal Delivered',
+    `Your swap offer for "${item.title}" was submitted to ${owner?.full_name || 'the seller'}. You will be notified when they respond.`,
+    'swap',
+    '/tradedesk?tab=outgoing'
+  );
+
+  // 3. Email Notification to Owner
+  if (owner?.email) {
+    const emailSubject = `New Swap Proposal for "${item.title}" - DFQ Trade Escrow`;
+    const emailMsg = `Trader <strong>${proposerUser?.full_name || 'A buyer'}</strong> has submitted a swap offer for your listing <strong>"${item.title}"</strong>.<br/><br/>
+      <strong>Offered in Exchange:</strong> ${offeredItem}<br/>
+      <strong>Cash Top-Up:</strong> ${cashTopup}<br/>
+      ${note ? `<strong>Trader Note:</strong> <em>"${note}"</em><br/>` : ''}<br/>
+      Sign in to your Trade Desk to review this proposal, accept the deal into Escrow, or counter.`;
+    dispatchEmail({
+      to: owner.email,
+      recipientName: owner.full_name,
+      subject: emailSubject,
+      html: buildStatusNotificationHtml(owner.full_name, 'New Swap Proposal Received', emailMsg, 'Open Trade Desk', 'https://dfqtradescrow.com/dashboard.html'),
+      purpose: 'swap_proposal'
+    }).catch(err => console.error('[Email Dispatch Error]', err));
+  }
+
+  return sendJson(res, true, 'Swap proposal sent & owner notified!', { offer_id: offerId }, 201);
 }
 
 function handleIncomingOffers(req, res) {
@@ -906,7 +1109,7 @@ function handleIncomingOffers(req, res) {
   const sql = `
     SELECT o.*,
            i.title AS my_item_title, i.est_value AS my_item_value, i.image_path AS my_item_img,
-           u.full_name AS proposer_name, u.phone AS proposer_phone, u.location AS proposer_location,
+           u.full_name AS proposer_name, u.phone AS proposer_phone, u.email AS proposer_email, u.location AS proposer_location,
            (SELECT COUNT(*) FROM trader_reviews tr WHERE tr.offer_id = o.id AND tr.reviewer_id = ?) AS already_reviewed
     FROM swap_offers o
     JOIN items i ON o.item_id = i.id
@@ -919,6 +1122,26 @@ function handleIncomingOffers(req, res) {
   return sendJson(res, true, 'Incoming offers fetched.', { offers });
 }
 
+function handleOutgoingOffers(req, res) {
+  const userId = requireAuth(req, res);
+  if (!userId) return;
+
+  const sql = `
+    SELECT o.*,
+           i.title AS target_item_title, i.est_value AS target_item_value, i.image_path AS target_item_img,
+           u.full_name AS owner_name, u.phone AS owner_phone, u.email AS owner_email, u.location AS owner_location,
+           (SELECT COUNT(*) FROM trader_reviews tr WHERE tr.offer_id = o.id AND tr.reviewer_id = ?) AS already_reviewed
+    FROM swap_offers o
+    JOIN items i ON o.item_id = i.id
+    JOIN users u ON o.owner_id = u.id
+    WHERE o.proposer_id = ?
+    ORDER BY o.created_at DESC
+  `;
+
+  const offers = db.prepare(sql).all(userId, userId);
+  return sendJson(res, true, 'Outgoing offers fetched.', { offers });
+}
+
 function handleRespondOffer(req, res) {
   const ownerId = requireAuth(req, res);
   if (!ownerId) return;
@@ -929,7 +1152,7 @@ function handleRespondOffer(req, res) {
   const note = (req.body.note || '').trim();
 
   const offer = db.prepare(`
-    SELECT o.id, o.item_id, o.offered_item, i.title AS item_title
+    SELECT o.*, i.title AS item_title
     FROM swap_offers o
     JOIN items i ON o.item_id = i.id
     WHERE o.id = ? AND o.owner_id = ?
@@ -939,29 +1162,152 @@ function handleRespondOffer(req, res) {
     return sendJson(res, false, 'Offer not found or unauthorized.', {}, 403);
   }
 
+  const owner = db.prepare('SELECT id, full_name, email FROM users WHERE id = ?').get(ownerId);
+  const proposer = db.prepare('SELECT id, full_name, email FROM users WHERE id = ?').get(offer.proposer_id);
+
   if (decision === 'Counter') {
     db.prepare(`UPDATE swap_offers SET cash_topup = ?, note = ?, status = 'Pending' WHERE id = ?`).run('Counter: ' + cashTopup, note, offerId);
+
+    // In-App Notification to Proposer
+    createNotification(
+      offer.proposer_id,
+      'Counter-Offer Received',
+      `Seller ${owner?.full_name} countered your swap offer for "${offer.item_title}": ${cashTopup}${note ? ` ("${note}")` : ''}.`,
+      'swap',
+      '/tradedesk?tab=outgoing'
+    );
+
+    // Email Notification to Proposer
+    if (proposer?.email) {
+      dispatchEmail({
+        to: proposer.email,
+        recipientName: proposer.full_name,
+        subject: `Counter-Offer on "${offer.item_title}" - DFQ Trade Escrow`,
+        html: buildStatusNotificationHtml(proposer.full_name, 'Counter-Offer Received', `Seller <strong>${owner?.full_name}</strong> proposed counter-terms for the swap on <strong>"${offer.item_title}"</strong>:<br/><br/><strong>Proposed Top-Up:</strong> ${cashTopup}<br/>${note ? `<strong>Note:</strong> <em>"${note}"</em><br/>` : ''}<br/>Please review in your Trade Desk to accept or respond.`, 'Review Counter-Offer', 'https://dfqtradescrow.com/dashboard.html'),
+        purpose: 'swap_counter'
+      }).catch(err => console.error('[Email Dispatch Error]', err));
+    }
+
     return sendJson(res, true, 'Counter-offer sent & proposer notified!');
   }
 
-  if (['In Escrow', 'Accepted', 'Declined', 'Pending'].includes(decision)) {
-    // Generate 4-digit OTPs when entering Escrow or Accepted
-    let proposerOtp = Math.floor(1000 + Math.random() * 9000).toString();
-    let ownerOtp = Math.floor(1000 + Math.random() * 9000).toString();
-    let declineReason = (decision === 'Declined') ? (req.body.decline_reason || 'Value mismatch') : null;
+  if (decision === 'In Escrow') {
+    // Generate 4-digit OTPs for both parties
+    const proposerOtp = offer.proposer_otp || Math.floor(1000 + Math.random() * 9000).toString();
+    const ownerOtp = offer.owner_otp || Math.floor(1000 + Math.random() * 9000).toString();
 
-    db.prepare('UPDATE swap_offers SET status = ?, proposer_otp = COALESCE(proposer_otp, ?), owner_otp = COALESCE(owner_otp, ?), decline_reason = COALESCE(?, decline_reason) WHERE id = ?')
-      .run(decision, proposerOtp, ownerOtp, declineReason, offerId);
+    db.prepare('UPDATE swap_offers SET status = ?, proposer_otp = ?, owner_otp = ? WHERE id = ?')
+      .run('In Escrow', proposerOtp, ownerOtp, offerId);
+    db.prepare(`UPDATE items SET status = 'In Escrow' WHERE id = ?`).run(offer.item_id);
 
-    if (decision === 'In Escrow') {
-      db.prepare(`UPDATE items SET status = 'In Escrow' WHERE id = ?`).run(offer.item_id);
-    } else if (decision === 'Accepted') {
-      db.prepare(`UPDATE items SET status = 'Swapped' WHERE id = ?`).run(offer.item_id);
-    } else if (decision === 'Pending') {
-      db.prepare(`UPDATE items SET status = 'Active' WHERE id = ?`).run(offer.item_id);
+    // 1. In-App Notification to Proposer
+    createNotification(
+      offer.proposer_id,
+      'Swap Accepted - In Escrow Hold!',
+      `Great news! ${owner?.full_name} accepted your swap deal for "${offer.item_title}". Meetup scheduled. Your Dual-OTP inspection code is: ${proposerOtp}.`,
+      'swap',
+      '/tradedesk?tab=outgoing'
+    );
+
+    // 2. In-App Notification to Owner
+    createNotification(
+      ownerId,
+      'Deal In Escrow - Meetup Scheduled',
+      `You accepted the swap for "${offer.item_title}". Your Dual-OTP verification code is: ${ownerOtp}. Share this with the trader only upon physical inspection.`,
+      'swap',
+      '/tradedesk?tab=incoming'
+    );
+
+    // 3. Email Notification to Proposer
+    if (proposer?.email) {
+      dispatchEmail({
+        to: proposer.email,
+        recipientName: proposer.full_name,
+        subject: `Swap Deal Accepted & In Escrow: "${offer.item_title}"`,
+        html: buildStatusNotificationHtml(
+          proposer.full_name,
+          'Swap Deal Accepted & In Escrow',
+          `Your swap proposal for <strong>"${offer.item_title}"</strong> has been accepted by <strong>${owner?.full_name}</strong>!<br/><br/>
+           <div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:12px; padding:16px; text-align:center; margin:16px 0;">
+             <span style="font-size:12px; color:#0369a1; font-weight:bold; display:block; text-transform:uppercase;">Your Dual-OTP Handover Code</span>
+             <span style="font-size:32px; font-weight:800; font-family:monospace; color:#0284c7; letter-spacing:6px; display:block; margin-top:4px;">${proposerOtp}</span>
+           </div>
+           Meet ${owner?.full_name} at an authorized public meetup hub. Inspect the item physically, then share your code to confirm the swap.`,
+          'Open Trade Desk',
+          'https://dfqtradescrow.com/dashboard.html'
+        ),
+        purpose: 'swap_escrow'
+      }).catch(err => console.error('[Email Dispatch Error]', err));
     }
 
-    return sendJson(res, true, `Swap status updated to ${decision}.`, { proposer_otp: proposerOtp, owner_otp: ownerOtp });
+    // 4. Email Notification to Owner
+    if (owner?.email) {
+      dispatchEmail({
+        to: owner.email,
+        recipientName: owner.full_name,
+        subject: `Swap Deal In Escrow: "${offer.item_title}"`,
+        html: buildStatusNotificationHtml(
+          owner.full_name,
+          'Swap Deal In Escrow Hold',
+          `You accepted the swap proposal from <strong>${proposer?.full_name}</strong> for <strong>"${offer.item_title}"</strong>.<br/><br/>
+           <div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:12px; padding:16px; text-align:center; margin:16px 0;">
+             <span style="font-size:12px; color:#0369a1; font-weight:bold; display:block; text-transform:uppercase;">Your Dual-OTP Handover Code</span>
+             <span style="font-size:32px; font-weight:800; font-family:monospace; color:#0284c7; letter-spacing:6px; display:block; margin-top:4px;">${ownerOtp}</span>
+           </div>
+           Meet the trader at an authorized hub. Inspect the offered item, then provide your code to verify the handover.`,
+          'Open Trade Desk',
+          'https://dfqtradescrow.com/dashboard.html'
+        ),
+        purpose: 'swap_escrow'
+      }).catch(err => console.error('[Email Dispatch Error]', err));
+    }
+
+    return sendJson(res, true, 'Swap deal accepted! Both parties notified with Dual-OTP handover codes.', {
+      proposer_otp: proposerOtp,
+      owner_otp: ownerOtp
+    });
+  }
+
+  if (decision === 'Declined') {
+    const declineReason = (req.body.decline_reason || 'Estimated market value mismatch or looking for different items').trim();
+    db.prepare('UPDATE swap_offers SET status = ?, decline_reason = ? WHERE id = ?').run('Declined', declineReason, offerId);
+    db.prepare(`UPDATE items SET status = 'Active' WHERE id = ?`).run(offer.item_id);
+
+    // In-App Notification to Proposer
+    createNotification(
+      offer.proposer_id,
+      'Swap Proposal Declined',
+      `Your swap offer for "${offer.item_title}" was declined by ${owner?.full_name}. Reason: ${declineReason}`,
+      'swap',
+      '/tradedesk?tab=outgoing'
+    );
+
+    // Email Notification to Proposer
+    if (proposer?.email) {
+      dispatchEmail({
+        to: proposer.email,
+        recipientName: proposer.full_name,
+        subject: `Update on your swap offer for "${offer.item_title}"`,
+        html: buildStatusNotificationHtml(
+          proposer.full_name,
+          'Swap Proposal Declined',
+          `Seller <strong>${owner?.full_name}</strong> was unable to accept your swap proposal for <strong>"${offer.item_title}"</strong>.<br/><br/>
+           <strong>Reason:</strong> <em>"${declineReason}"</em><br/><br/>
+           You can browse other live listings on the marketplace or submit an updated offer.`,
+          'Browse Marketplace',
+          'https://dfqtradescrow.com/index.html'
+        ),
+        purpose: 'swap_declined'
+      }).catch(err => console.error('[Email Dispatch Error]', err));
+    }
+
+    return sendJson(res, true, 'Offer declined & proposer notified.');
+  }
+
+  if (decision === 'Pending') {
+    db.prepare('UPDATE swap_offers SET status = ? WHERE id = ?').run('Pending', offerId);
+    db.prepare(`UPDATE items SET status = 'Active' WHERE id = ?`).run(offer.item_id);
+    return sendJson(res, true, 'Offer reopened.');
   }
 
   return sendJson(res, false, 'Invalid decision action.', {}, 400);
@@ -1017,7 +1363,13 @@ function handleVerifyHandoverOtp(req, res) {
   const offerId = parseInt(req.body.offer_id || '0', 10);
   const enteredOtp = (req.body.otp || '').trim();
 
-  const offer = db.prepare(`SELECT * FROM swap_offers WHERE id = ?`).get(offerId);
+  const offer = db.prepare(`
+    SELECT o.*, i.title AS item_title 
+    FROM swap_offers o 
+    JOIN items i ON o.item_id = i.id 
+    WHERE o.id = ?
+  `).get(offerId);
+
   if (!offer) {
     return sendJson(res, false, 'Swap offer not found.', {}, 404);
   }
@@ -1038,6 +1390,62 @@ function handleVerifyHandoverOtp(req, res) {
   // Successfully verified! Mark as Swapped & Accepted
   db.prepare(`UPDATE swap_offers SET status = 'Accepted' WHERE id = ?`).run(offerId);
   db.prepare(`UPDATE items SET status = 'Swapped' WHERE id = ?`).run(offer.item_id);
+
+  const owner = db.prepare('SELECT id, full_name, email FROM users WHERE id = ?').get(offer.owner_id);
+  const proposer = db.prepare('SELECT id, full_name, email FROM users WHERE id = ?').get(offer.proposer_id);
+
+  // In-app notifications to both
+  createNotification(
+    offer.owner_id,
+    'Trade Completed: Handover Verified!',
+    `The dual-OTP physical handover for "${offer.item_title}" was successfully verified. Escrow is released and the swap is complete! Please rate your trading partner.`,
+    'swap',
+    '/tradedesk?tab=incoming'
+  );
+  createNotification(
+    offer.proposer_id,
+    'Trade Completed: Handover Verified!',
+    `The dual-OTP physical handover for "${offer.item_title}" was successfully verified. Escrow is released and the swap is complete! Please rate your trading partner.`,
+    'swap',
+    '/tradedesk?tab=outgoing'
+  );
+
+  // Email notifications to both
+  if (owner?.email) {
+    dispatchEmail({
+      to: owner.email,
+      recipientName: owner.full_name,
+      subject: `Trade Completed: Handover Verified for "${offer.item_title}" - DFQ Trade Escrow`,
+      html: buildStatusNotificationHtml(
+        owner.full_name,
+        'Dual-OTP Handover Verified & Escrow Released!',
+        `Physical handover for <strong>"${offer.item_title}"</strong> has been successfully confirmed via Dual-OTP verification.<br/><br/>
+         Escrow funds (if any) have been released and the transaction is officially closed.<br/><br/>
+         Please take a moment to rate and review <strong>${proposer?.full_name || 'your trading partner'}</strong> on your Trade Desk.`,
+        'Rate Trader on Trade Desk',
+        'https://dfqtradescrow.com/dashboard.html'
+      ),
+      purpose: 'swap_completed'
+    }).catch(err => console.error('[Email Dispatch Error]', err));
+  }
+
+  if (proposer?.email) {
+    dispatchEmail({
+      to: proposer.email,
+      recipientName: proposer.full_name,
+      subject: `Trade Completed: Handover Verified for "${offer.item_title}" - DFQ Trade Escrow`,
+      html: buildStatusNotificationHtml(
+        proposer.full_name,
+        'Dual-OTP Handover Verified & Escrow Released!',
+        `Physical handover for <strong>"${offer.item_title}"</strong> has been successfully confirmed via Dual-OTP verification.<br/><br/>
+         Escrow funds (if any) have been released and your new item is officially yours!<br/><br/>
+         Please take a moment to rate and review <strong>${owner?.full_name || 'your trading partner'}</strong> on your Trade Desk.`,
+        'Rate Trader on Trade Desk',
+        'https://dfqtradescrow.com/dashboard.html'
+      ),
+      purpose: 'swap_completed'
+    }).catch(err => console.error('[Email Dispatch Error]', err));
+  }
 
   return sendJson(res, true, 'Dual-OTP Handover Verified! Escrow released and trade marked as successfully completed.', {
     status: 'Accepted'
@@ -1082,6 +1490,7 @@ app.all('/api/offers.php', (req, res) => {
   const action = req.query.action || '';
   if (req.method === 'POST' && action === 'create') return handleCreateOffer(req, res);
   if (req.method === 'GET' && action === 'incoming') return handleIncomingOffers(req, res);
+  if (req.method === 'GET' && action === 'outgoing') return handleOutgoingOffers(req, res);
   if (req.method === 'POST' && action === 'respond') return handleRespondOffer(req, res);
   if (req.method === 'POST' && action === 'fund_escrow') return handleFundEscrow(req, res);
   if (req.method === 'POST' && action === 'verify_otp') return handleVerifyHandoverOtp(req, res);
@@ -1094,6 +1503,7 @@ app.all('/api/offers.php', (req, res) => {
 // RESTful aliases for offers & pawn
 app.post('/api/offers', handleCreateOffer);
 app.get('/api/offers/incoming', handleIncomingOffers);
+app.get('/api/offers/outgoing', handleOutgoingOffers);
 app.post('/api/offers/respond', handleRespondOffer);
 app.post('/api/offers/fund-escrow', handleFundEscrow);
 app.post('/api/offers/verify-otp', handleVerifyHandoverOtp);
@@ -1174,11 +1584,23 @@ app.get('/api/admin/data', (req, res) => {
   };
 
   const allItems = db.prepare(`
-    SELECT i.*, u.full_name AS owner_name, u.email AS owner_email, u.phone AS owner_phone
+    SELECT i.*, u.full_name AS owner_name, u.email AS owner_email, u.phone AS owner_phone,
+           u.location AS owner_location, u.created_at AS owner_joined_at,
+           COALESCE(u.kyc_tier, 1) AS owner_kyc_tier,
+           COALESCE(u.kyc_status, 'unverified') AS owner_kyc_status
     FROM items i
     JOIN users u ON i.user_id = u.id
     ORDER BY (CASE WHEN i.status = 'pending_review' THEN 0 WHEN i.is_reported = 1 THEN 1 ELSE 2 END), i.created_at DESC
   `).all();
+
+  for (const it of allItems) {
+    try {
+      const parsed = JSON.parse(it.gallery_json || '[]');
+      it.gallery = Array.isArray(parsed) && parsed.length > 0 ? parsed : [it.image_path];
+    } catch (_) {
+      it.gallery = [it.image_path];
+    }
+  }
 
   const allUsers = db.prepare(`
     SELECT id, full_name, email, phone, location, referral_code, spotlight_credits, is_admin,
@@ -1202,12 +1624,23 @@ app.get('/api/admin/data', (req, res) => {
 
   const pendingItems = db.prepare(`
     SELECT i.*, u.full_name AS owner_name, u.email AS owner_email, u.phone AS owner_phone,
-           COALESCE(u.kyc_tier, 1) AS owner_kyc_tier
+           u.location AS owner_location, u.created_at AS owner_joined_at,
+           COALESCE(u.kyc_tier, 1) AS owner_kyc_tier,
+           COALESCE(u.kyc_status, 'unverified') AS owner_kyc_status
     FROM items i
     JOIN users u ON i.user_id = u.id
     WHERE i.status = 'pending_review'
     ORDER BY i.created_at ASC
   `).all();
+
+  for (const it of pendingItems) {
+    try {
+      const parsed = JSON.parse(it.gallery_json || '[]');
+      it.gallery = Array.isArray(parsed) && parsed.length > 0 ? parsed : [it.image_path];
+    } catch (_) {
+      it.gallery = [it.image_path];
+    }
+  }
 
   const allOffers = db.prepare(`
     SELECT o.*, i.title AS item_title, i.image_path AS item_image,
@@ -1835,12 +2268,24 @@ app.get('/api/admin/items/pending', (req, res) => {
   if (!adminId) return;
 
   const items = db.prepare(`
-    SELECT i.*, u.full_name AS owner_name, u.email AS owner_email, u.phone AS owner_phone
+    SELECT i.*, u.full_name AS owner_name, u.email AS owner_email, u.phone AS owner_phone,
+           u.location AS owner_location, u.created_at AS owner_joined_at,
+           COALESCE(u.kyc_tier, 1) AS owner_kyc_tier,
+           COALESCE(u.kyc_status, 'unverified') AS owner_kyc_status
     FROM items i
     JOIN users u ON i.user_id = u.id
     WHERE i.status = 'pending_review'
     ORDER BY i.created_at ASC
   `).all();
+
+  for (const it of items) {
+    try {
+      const parsed = JSON.parse(it.gallery_json || '[]');
+      it.gallery = Array.isArray(parsed) && parsed.length > 0 ? parsed : [it.image_path];
+    } catch (_) {
+      it.gallery = [it.image_path];
+    }
+  }
 
   return sendJson(res, true, 'Pending items fetched.', { items });
 });

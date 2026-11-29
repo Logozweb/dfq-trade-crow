@@ -25,6 +25,7 @@ export default function KycModal({ user, onClose, onSuccess }) {
 
   // Upgrade form toggle (for approved Tier 2 traders)
   const [showUpgradeForm, setShowUpgradeForm] = useState(false);
+  const [viewingTierTab, setViewingTierTab] = useState('2');
 
   useEffect(() => {
     let isMounted = true;
@@ -313,27 +314,41 @@ export default function KycModal({ user, onClose, onSuccess }) {
               </div>
               <p className="text-[11px] text-emerald-800 dark:text-emerald-300/90 mb-0 leading-relaxed">
                 {currentTier >= 3
-                  ? 'Your account is certified as a verified storefront with unlimited listing valuation, zero escrow wait, and prominent gold merchant badges.'
-                  : 'Your NIN identity has been verified by administration. You are approved to publish listings up to ₦1,000,000 and propose barter swaps with escrow protection.'}
+                  ? 'Your account is certified as a Tier 3 Pro Storefront with unlimited listing allowance, unlimited valuation caps, and prominent Gold Seal merchant badging.'
+                  : 'Your NIN identity has been verified by compliance. You are approved with Blue Shield status to publish up to 10 listings valued up to ₦1,500,000 each.'}
               </p>
             </div>
 
-            {/* Unlocked Privileges */}
-            <div className="space-y-1.5 text-xs">
+            {/* Unlocked Privileges Breakdown */}
+            <div className="space-y-2 text-xs">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Active Privileges
+                {currentTier >= 3 ? 'Active Tier 3 Merchant Privileges' : 'Active Tier 2 Trader Privileges'}
               </div>
-              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span>Marketplace product posting enabled</span>
-              </div>
-              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span>Trade desk &amp; peer-to-peer barter proposals</span>
-              </div>
-              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span>DFQ dual-OTP escrow hold &amp; release</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                  <CheckCircle2 className={`w-3.5 h-3.5 ${currentTier >= 3 ? 'text-amber-500' : 'text-emerald-500'} shrink-0`} />
+                  <span>{currentTier >= 3 ? 'Gold Seal Merchant badge' : 'Blue Shield Verified badge'}</span>
+                </div>
+                <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                  <CheckCircle2 className={`w-3.5 h-3.5 ${currentTier >= 3 ? 'text-amber-500' : 'text-emerald-500'} shrink-0`} />
+                  <span>{currentTier >= 3 ? 'Unlimited active marketplace listings' : 'Up to 10 active listings'}</span>
+                </div>
+                <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                  <CheckCircle2 className={`w-3.5 h-3.5 ${currentTier >= 3 ? 'text-amber-500' : 'text-emerald-500'} shrink-0`} />
+                  <span>{currentTier >= 3 ? 'Unlimited valuation (Vehicles, Machinery)' : 'Max ₦1,500,000 valuation per item'}</span>
+                </div>
+                <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                  <CheckCircle2 className={`w-3.5 h-3.5 ${currentTier >= 3 ? 'text-amber-500' : 'text-emerald-500'} shrink-0`} />
+                  <span>{currentTier >= 3 ? 'Unlimited escrow top-up volume' : 'Up to ₦1,000,000 escrow top-up'}</span>
+                </div>
+                <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                  <CheckCircle2 className={`w-3.5 h-3.5 ${currentTier >= 3 ? 'text-amber-500' : 'text-emerald-500'} shrink-0`} />
+                  <span>Official digital pawn ticket generator</span>
+                </div>
+                <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                  <CheckCircle2 className={`w-3.5 h-3.5 ${currentTier >= 3 ? 'text-amber-500' : 'text-emerald-500'} shrink-0`} />
+                  <span>{currentTier >= 3 ? 'Dedicated storefront profile & branding' : 'Free Anti-Theft IMEI/Serial checks'}</span>
+                </div>
               </div>
             </div>
 
@@ -349,9 +364,15 @@ export default function KycModal({ user, onClose, onSuccess }) {
                     Gold Seal
                   </span>
                 </div>
-                <p className="text-[11px] text-amber-800 dark:text-amber-300/80 mb-3 leading-relaxed">
-                  Have a registered business or physical retail store? Upgrade to unlock unlimited collateral listings and featured storefront visibility.
+                <p className="text-[11px] text-amber-800 dark:text-amber-300/80 mb-2 leading-relaxed">
+                  Have a registered business or physical retail store? Upgrade to lift the 10-item cap, unlock unlimited valuation (vehicles, heavy machinery), and get a branded storefront.
                 </p>
+                <div className="grid grid-cols-2 gap-1 text-[10px] font-medium text-amber-900 dark:text-amber-200 mb-3">
+                  <div>✓ Unlimited active listings</div>
+                  <div>✓ Unlimited item valuation</div>
+                  <div>✓ Store address &amp; banner</div>
+                  <div>✓ Expedited escrow payouts</div>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -376,14 +397,22 @@ export default function KycModal({ user, onClose, onSuccess }) {
         ) : showUpgradeForm ? (
           /* 3. STATE: UPGRADE TO TIER 3 FORM */
           <form onSubmit={handleSubmit} className="space-y-3.5">
-            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs">
-              <div className="font-bold text-amber-900 dark:text-amber-200 mb-0.5 flex items-center gap-1.5">
+            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs">
+              <div className="font-bold text-amber-900 dark:text-amber-200 mb-1 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                <span>Tier 3 Pro Storefront / Pawn Merchant</span>
+                <span>Tier 3 Pro Storefront &amp; Merchant Upgrade</span>
               </div>
-              <p className="text-[11px] text-amber-800 dark:text-amber-300 mb-0">
-                Provide your commercial store information below. Our team verifies your registered store address within 24 hours.
+              <p className="text-[11px] text-amber-800 dark:text-amber-300 mb-2 leading-relaxed">
+                Provide your commercial business registration and store details to unlock high-volume merchant privileges:
               </p>
+              <div className="grid grid-cols-2 gap-1.5 text-[10px] font-medium text-amber-900 dark:text-amber-200 pt-1 border-t border-amber-200/60 dark:border-amber-800/60">
+                <div>✓ ♾️ Unlimited Active Listings</div>
+                <div>✓ 💎 Unlimited Item Valuation</div>
+                <div>✓ 🏆 Gold Seal Merchant Badge</div>
+                <div>✓ 🏪 Branded Storefront Profile</div>
+                <div>✓ ⚡ Priority Search Ranking</div>
+                <div>✓ 🚀 Expedited Escrow Settlement</div>
+              </div>
             </div>
 
             {error && (
@@ -524,14 +553,130 @@ export default function KycModal({ user, onClose, onSuccess }) {
               </div>
             )}
 
-            {/* Single Current Tier Application Banner */}
-            <div className="p-3.5 mb-4 rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/40">
+            {/* Interactive KYC Tier Privileges Guide */}
+            <div className="mb-4 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Privileges &amp; Limits by KYC Level
+                </span>
+                <span className="text-[10px] text-sky-600 dark:text-sky-400 font-semibold">
+                  Tap level to compare
+                </span>
+              </div>
+
+              {/* Tier selector pills */}
+              <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl mb-3 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setViewingTierTab('1')}
+                  className={`py-1.5 px-2 rounded-lg border-0 cursor-pointer text-center transition-all ${
+                    viewingTierTab === '1'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                      : 'bg-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Tier 1: Basic
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingTierTab('2')}
+                  className={`py-1.5 px-2 rounded-lg border-0 cursor-pointer text-center transition-all ${
+                    viewingTierTab === '2'
+                      ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-xs'
+                      : 'bg-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Tier 2: Verified ⭐
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingTierTab('3')}
+                  className={`py-1.5 px-2 rounded-lg border-0 cursor-pointer text-center transition-all ${
+                    viewingTierTab === '3'
+                      ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs'
+                      : 'bg-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Tier 3: Merchant
+                </button>
+              </div>
+
+              {/* Tier 1 Details */}
+              {viewingTierTab === '1' && (
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-900 dark:text-white">Tier 1 — Basic Member</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-bold">Current</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 dark:text-slate-400 pt-1">
+                    <div>• <strong>Listing Rights:</strong> Browse only (No public posts)</div>
+                    <div>• <strong>Item Valuation:</strong> Capped at ₦50,000</div>
+                    <div>• <strong>Escrow Cash Top-Up:</strong> Up to ₦20,000 max</div>
+                    <div>• <strong>Pawn Tickets:</strong> Disabled</div>
+                  </div>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mb-0 pt-1 border-t border-slate-100 dark:border-slate-800">
+                    To safeguard our peer-to-peer exchange against ghost sellers and fraud, identity verification is required before listing items.
+                  </p>
+                </div>
+              )}
+
+              {/* Tier 2 Details */}
+              {viewingTierTab === '2' && (
+                <div className="p-3 rounded-xl border border-sky-200 dark:border-sky-800 bg-white dark:bg-slate-900 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 font-bold text-sky-700 dark:text-sky-300">
+                      <ShieldCheck className="w-4 h-4 text-sky-600" />
+                      <span>Tier 2 — Verified Trader (Applying Now)</span>
+                    </div>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 font-bold">Blue Shield</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-700 dark:text-slate-300 pt-1">
+                    <div>• <strong>Active Listings:</strong> Up to 10 active items</div>
+                    <div>• <strong>Item Valuation:</strong> Up to ₦1,500,000 each</div>
+                    <div>• <strong>Escrow Cash Top-Up:</strong> Up to ₦1,000,000 / deal</div>
+                    <div>• <strong>Pawn Tickets:</strong> Official printable tickets</div>
+                    <div>• <strong>Trust Badge:</strong> Blue Shield on all cards</div>
+                    <div>• <strong>Anti-Theft Check:</strong> Free Serial/IMEI verifier</div>
+                  </div>
+                  <p className="text-[10px] text-sky-600 dark:text-sky-400 mb-0 pt-1 border-t border-slate-100 dark:border-slate-800 font-medium">
+                    Verified through National Identification Number (NIN), BVN, and NIMC slip verification.
+                  </p>
+                </div>
+              )}
+
+              {/* Tier 3 Details */}
+              {viewingTierTab === '3' && (
+                <div className="p-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 font-bold text-amber-700 dark:text-amber-300">
+                      <Award className="w-4 h-4 text-amber-600" />
+                      <span>Tier 3 — Pro Storefront Merchant</span>
+                    </div>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 font-bold">Gold Seal</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-700 dark:text-slate-300 pt-1">
+                    <div>• <strong>Active Listings:</strong> ♾️ Unlimited listings</div>
+                    <div>• <strong>Item Valuation:</strong> ♾️ Unlimited (Vehicles/Cars)</div>
+                    <div>• <strong>Escrow Volume:</strong> ♾️ Unlimited volume</div>
+                    <div>• <strong>Storefront:</strong> Custom profile &amp; address</div>
+                    <div>• <strong>Search Boost:</strong> Priority ranking &amp; spotlight</div>
+                    <div>• <strong>Fast Settlements:</strong> Direct merchant bank release</div>
+                  </div>
+                  <p className="text-[10px] text-amber-600 dark:text-amber-400 mb-0 pt-1 border-t border-slate-100 dark:border-slate-800 font-medium">
+                    Designed for registered retail merchants and pawnshops. Requires CAC registration and physical store address.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Current Application Target Banner */}
+            <div className="p-3 mb-4 rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/40">
               <div className="flex items-center gap-2 font-bold text-xs text-sky-800 dark:text-sky-300 mb-1">
                 <BadgeCheck className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                <span>Tier 2 Trader Verification (Blue Shield)</span>
+                <span>Tier 2 Trader Verification Form</span>
               </div>
               <p className="text-[11px] text-slate-600 dark:text-slate-400 mb-0 leading-relaxed">
-                Unlock instant barter proposals, listings up to ₦1M, and escrow protection. Both your 11-digit NIN (with card/slip upload) and 11-digit BVN are mandatory for identity authentication.
+                Provide your legal identity details below to unlock your Blue Shield badge and 10 active listings up to ₦1.5M. Both your 11-digit NIN (with card/slip upload) and 11-digit BVN are required.
               </p>
             </div>
 

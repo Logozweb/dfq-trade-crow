@@ -159,8 +159,8 @@ function initSchema() {
       provider TEXT DEFAULT 'smtp',
       smtp_config TEXT,
       resend_api_key TEXT,
-      sender_name TEXT DEFAULT 'DFQ Trade Escrow Security',
-      sender_email TEXT DEFAULT 'no-reply@dfqtradecrow.com',
+      sender_name TEXT DEFAULT 'DFQ Trade Escrow',
+      sender_email TEXT DEFAULT 'admin@dfqtradescrow.com',
       subject_line TEXT DEFAULT 'DFQ Trade Escrow - Your Verification Code',
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -228,6 +228,24 @@ function initSchema() {
     console.log(`[DB] Created default admin demo user: demo@dfqtradecrow.com (password: 'password') with ID: ${demoUserId}`);
   }
 
+  // Ensure dedicated storefront traders exist for realistic marketplace ownership
+  const ensureTrader = (fullName, email, phone, location, refCode, tier) => {
+    let trader = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+    if (!trader) {
+      const defaultPasswordHash = bcrypt.hashSync('password', 10);
+      const res = db.prepare(`
+        INSERT INTO users (full_name, email, phone, location, password_hash, referral_code, spotlight_credits, is_admin, kyc_tier, kyc_status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 'verified')
+      `).run(fullName, email, phone, location, defaultPasswordHash, refCode, 5, tier);
+      return Number(res.lastInsertRowid);
+    }
+    return trader.id;
+  };
+
+  const gadgetTraderId = ensureTrader('DFQ Gadjet', 'gadgets@dfqtradecrow.com', '08021112222', 'Computer Village, Ikeja', 'DFQ-GADGET', 3);
+  const fittingsTraderId = ensureTrader('DFQ Fittings', 'fittings@dfqtradecrow.com', '08032223333', 'Victoria Island, Lagos', 'DFQ-FIT', 2);
+  const autosTraderId = ensureTrader('DFQ Autos', 'autos@dfqtradecrow.com', '08043334444', 'Central Area, Abuja', 'DFQ-AUTOS', 3);
+
   // Seed items if items table is empty
   const itemCount = db.prepare('SELECT COUNT(*) as count FROM items').get().count;
   if (itemCount === 0) {
@@ -247,9 +265,18 @@ function initSchema() {
       `);
 
       for (const it of seedItems) {
+        let assignedOwner = demoUserId;
+        if (it.category === 'Electronics & Phones' || it.category === 'Fashion & Watches') {
+          assignedOwner = it.id === 101 ? demoUserId : gadgetTraderId;
+        } else if (it.category === 'Furniture' || it.category === 'Home Appliances') {
+          assignedOwner = fittingsTraderId;
+        } else if (it.category === 'Vehicles & Bikes') {
+          assignedOwner = autosTraderId;
+        }
+
         insertItem.run(
           it.id,
-          demoUserId,
+          assignedOwner,
           it.title,
           it.category,
           it.mode,
@@ -269,7 +296,7 @@ function initSchema() {
           it.status || 'Active'
         );
       }
-      console.log(`[DB] Seeded ${seedItems.length} marketplace items.`);
+      console.log(`[DB] Seeded ${seedItems.length} marketplace items distributed across traders.`);
     }
   }
 }
@@ -342,7 +369,7 @@ function getEmailSettingsFromDb() {
   try {
     const row = db.prepare('SELECT * FROM email_settings WHERE id = ?').get('primary');
     if (row) {
-      let smtp = { host: 'smtp.gmail.com', port: '587', secure: false, user: '', pass: '', senderName: 'DFQ Trade Escrow Security' };
+      let smtp = { host: 'mail.dfqtradescrow.com', port: '465', secure: true, user: '', pass: '', senderName: 'DFQ Trade Escrow' };
       try {
         if (row.smtp_config) smtp = { ...smtp, ...JSON.parse(row.smtp_config) };
       } catch (_) {}
@@ -350,8 +377,8 @@ function getEmailSettingsFromDb() {
         provider: row.provider || 'smtp',
         smtp,
         resendApiKey: row.resend_api_key || '',
-        senderName: row.sender_name || 'DFQ Trade Escrow Security',
-        senderEmail: row.sender_email || 'no-reply@dfqtradecrow.com',
+        senderName: row.sender_name || 'DFQ Trade Escrow',
+        senderEmail: row.sender_email || 'admin@dfqtradescrow.com',
         subjectLine: row.subject_line || 'DFQ Trade Escrow - Your Verification Code',
         updatedAt: row.updated_at
       };
@@ -362,10 +389,10 @@ function getEmailSettingsFromDb() {
 
   return {
     provider: 'smtp',
-    smtp: { host: 'smtp.gmail.com', port: '587', secure: false, user: '', pass: '', senderName: 'DFQ Trade Escrow Security' },
+    smtp: { host: 'mail.dfqtradescrow.com', port: '465', secure: true, user: '', pass: '', senderName: 'DFQ Trade Escrow' },
     resendApiKey: '',
-    senderName: 'DFQ Trade Escrow Security',
-    senderEmail: 'no-reply@dfqtradecrow.com',
+    senderName: 'DFQ Trade Escrow',
+    senderEmail: 'admin@dfqtradescrow.com',
     subjectLine: 'DFQ Trade Escrow - Your Verification Code'
   };
 }
@@ -376,8 +403,8 @@ function saveEmailSettingsToDb(settings) {
     const smtpConfigJson = JSON.stringify(settings.smtp || {});
     const provider = settings.provider || 'smtp';
     const resendApiKey = settings.resendApiKey || '';
-    const senderName = settings.senderName || 'DFQ Trade Escrow Security';
-    const senderEmail = settings.senderEmail || 'no-reply@dfqtradecrow.com';
+    const senderName = settings.senderName || 'DFQ Trade Escrow';
+    const senderEmail = settings.senderEmail || 'admin@dfqtradescrow.com';
     const subjectLine = settings.subjectLine || 'DFQ Trade Escrow - Your Verification Code';
 
     if (existing) {
