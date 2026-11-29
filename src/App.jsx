@@ -54,7 +54,14 @@ import Pagination from './components/Pagination';
 import { inspectHardwareSerialClient } from './utils/hardwareValidator';
 
 export default function App() {
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => {
+    try {
+      const cached = localStorage.getItem('dfq_user_session');
+      return cached ? JSON.parse(cached) : null;
+    } catch {
+      return null;
+    }
+  });
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeView, setActiveView] = useState('marketplace'); // 'marketplace' | 'tradedesk' | 'storefront' | 'trust' | 'admin'
@@ -133,13 +140,33 @@ export default function App() {
 
   // Check Session
   const refreshUser = () => {
-    fetch('/api/auth/me')
+    let authHeader = {};
+    try {
+      const cached = localStorage.getItem('dfq_user_session');
+      if (cached) {
+        const u = JSON.parse(cached);
+        if (u?.id) authHeader = { 'Authorization': `Bearer ${u.id}:${u.email || ''}` };
+      }
+    } catch (_) {}
+
+    fetch('/api/auth.php?action=me', {
+      headers: authHeader,
+      credentials: 'include'
+    })
+      .then(r => {
+        if (!r.ok) {
+          return fetch('/api/auth/me', {
+            headers: authHeader,
+            credentials: 'include'
+          }).catch(() => r);
+        }
+        return r;
+      })
       .then(res => res.json())
       .then(data => {
         if (data.authenticated && data.user) {
           setUser(data.user);
-        } else {
-          setUser(null);
+          try { localStorage.setItem('dfq_user_session', JSON.stringify(data.user)); } catch (_) {}
         }
       })
       .catch(() => {});
@@ -521,13 +548,16 @@ export default function App() {
                     <div className="border-t border-slate-100 dark:border-slate-800">
                       <button
                         onClick={() => {
-                          fetch('/api/auth/logout').then(() => {
-                            setUser(null);
-                            setToastMessage('Logged out successfully.');
-                            window.history.pushState({}, '', '/');
-                            setActiveView('marketplace');
-                            setShowDashboardMenu(false);
-                          });
+                          try { localStorage.removeItem('dfq_user_session'); } catch (_) {}
+                          fetch('/api/auth.php?action=logout', { credentials: 'include' })
+                            .catch(() => fetch('/api/auth/logout', { credentials: 'include' }))
+                            .finally(() => {
+                              setUser(null);
+                              setToastMessage('Logged out successfully.');
+                              window.history.pushState({}, '', '/');
+                              setActiveView('marketplace');
+                              setShowDashboardMenu(false);
+                            });
                         }}
                         className="w-full flex items-center gap-2.5 px-4 py-2.5 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer border-0 bg-transparent text-left transition-colors"
                       >
@@ -745,13 +775,16 @@ export default function App() {
           {user && (
             <button
               onClick={() => {
-                fetch('/api/auth/logout').then(() => {
-                  setUser(null);
-                  setToastMessage('Logged out successfully.');
-                  window.history.pushState({}, '', '/');
-                  setActiveView('marketplace');
-                  setMobileMenuOpen(false);
-                });
+                try { localStorage.removeItem('dfq_user_session'); } catch (_) {}
+                fetch('/api/auth.php?action=logout', { credentials: 'include' })
+                  .catch(() => fetch('/api/auth/logout', { credentials: 'include' }))
+                  .finally(() => {
+                    setUser(null);
+                    setToastMessage('Logged out successfully.');
+                    window.history.pushState({}, '', '/');
+                    setActiveView('marketplace');
+                    setMobileMenuOpen(false);
+                  });
               }}
               className="w-full p-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 border border-red-200 dark:border-red-800/60 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 cursor-pointer"
             >
@@ -1380,6 +1413,7 @@ export default function App() {
           onClose={() => setShowAuthModal(null)}
           onSuccess={u => {
             setUser(u);
+            try { localStorage.setItem('dfq_user_session', JSON.stringify(u)); } catch (_) {}
             setToastMessage(`Welcome back, ${u.full_name}!`);
           }}
         />

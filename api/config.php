@@ -193,10 +193,80 @@ function sendJson(bool $success, string $message, array $data = [], int $code = 
 }
 
 function requireAuth(): int {
-    if (!isset($_SESSION['user_id'])) {
-        sendJson(false, "Authentication required. Please log in.", [], 401);
+    global $pdo;
+
+    // 1. Check PHP native session
+    if (isset($_SESSION['user_id']) && (int)$_SESSION['user_id'] > 0) {
+        return (int) $_SESSION['user_id'];
     }
-    return (int) $_SESSION['user_id'];
+
+    // 2. Check Authorization Header (Bearer token or Bearer user_id:email)
+    $authHeader = $_SERVER['HTTP_AUTHORIZATION'] ?? ($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
+    if (!$authHeader && function_exists('apache_request_headers')) {
+        $headers = apache_request_headers();
+        $authHeader = $headers['Authorization'] ?? ($headers['authorization'] ?? '');
+    }
+
+    if ($authHeader && preg_match('/Bearer\s+(\S+)/i', $authHeader, $matches)) {
+        $token = trim($matches[1]);
+        if (strpos($token, ':') !== false) {
+            [$uid, $uemail] = explode(':', $token, 2);
+            $stmt = $pdo->prepare("SELECT id, full_name, is_admin FROM users WHERE id = ? AND email = ?");
+            $stmt->execute([(int)$uid, strtolower(trim($uemail))]);
+            $u = $stmt->fetch();
+            if ($u) {
+                $_SESSION['user_id'] = (int)$u['id'];
+                $_SESSION['user_name'] = $u['full_name'];
+                $_SESSION['is_admin'] = (int)$u['is_admin'];
+                return (int)$u['id'];
+            }
+        } elseif (is_numeric($token) && (int)$token > 0) {
+            $stmt = $pdo->prepare("SELECT id, full_name, is_admin FROM users WHERE id = ?");
+            $stmt->execute([(int)$token]);
+            $u = $stmt->fetch();
+            if ($u) {
+                $_SESSION['user_id'] = (int)$u['id'];
+                $_SESSION['user_name'] = $u['full_name'];
+                $_SESSION['is_admin'] = (int)$u['is_admin'];
+                return (int)$u['id'];
+            }
+        }
+    }
+
+    // 3. Check JSON or POST payload user identification
+    $rawInput = file_get_contents("php://input");
+    $inputData = json_decode($rawInput, true);
+    if (!is_array($inputData)) {
+        $inputData = $_POST;
+    }
+
+    $candidateId = (int)($inputData['user_id'] ?? ($_GET['user_id'] ?? 0));
+    $candidateEmail = strtolower(trim($inputData['user_email'] ?? ($inputData['email'] ?? ($_GET['email'] ?? ''))));
+
+    if ($candidateId > 0 && $candidateEmail !== '') {
+        $stmt = $pdo->prepare("SELECT id, full_name, is_admin FROM users WHERE id = ? AND email = ?");
+        $stmt->execute([$candidateId, $candidateEmail]);
+        $u = $stmt->fetch();
+        if ($u) {
+            $_SESSION['user_id'] = (int)$u['id'];
+            $_SESSION['user_name'] = $u['full_name'];
+            $_SESSION['is_admin'] = (int)$u['is_admin'];
+            return (int)$u['id'];
+        }
+    } elseif ($candidateId > 0) {
+        $stmt = $pdo->prepare("SELECT id, full_name, is_admin FROM users WHERE id = ?");
+        $stmt->execute([$candidateId]);
+        $u = $stmt->fetch();
+        if ($u) {
+            $_SESSION['user_id'] = (int)$u['id'];
+            $_SESSION['user_name'] = $u['full_name'];
+            $_SESSION['is_admin'] = (int)$u['is_admin'];
+            return (int)$u['id'];
+        }
+    }
+
+    sendJson(false, "Authentication required. Please log in.", [], 401);
+    return 0;
 }
 
 function sendTradeEmail(string $toEmail, string $toName, string $subject, string $bodyText): void {

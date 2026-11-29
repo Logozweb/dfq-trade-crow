@@ -31,10 +31,19 @@ export default function KycModal({ user, onClose, onSuccess }) {
 
   useEffect(() => {
     let isMounted = true;
-    fetch('/api/kyc.php?action=status')
+    const authHeaders = user?.id ? { 'Authorization': `Bearer ${user.id}:${user.email || ''}` } : {};
+    const statusQuery = user?.id ? `&user_id=${encodeURIComponent(user.id)}&email=${encodeURIComponent(user.email || '')}` : '';
+
+    fetch(`/api/kyc.php?action=status${statusQuery}`, {
+      headers: authHeaders,
+      credentials: 'include'
+    })
       .then(r => {
         if (!r.ok) {
-          return fetch('/api/kyc/status').catch(() => r);
+          return fetch(`/api/kyc/status${user?.id ? `?user_id=${encodeURIComponent(user.id)}` : ''}`, {
+            headers: authHeaders,
+            credentials: 'include'
+          }).catch(() => r);
         }
         return r;
       })
@@ -57,7 +66,7 @@ export default function KycModal({ user, onClose, onSuccess }) {
         if (isMounted) setFetchingStatus(false);
       });
     return () => { isMounted = false; };
-  }, []);
+  }, [user]);
 
   const currentStatus = kycData?.kyc_status || user?.kyc_status || 'unverified';
   const currentTier = Number(kycData?.kyc_tier || user?.kyc_tier || 1);
@@ -170,6 +179,8 @@ export default function KycModal({ user, onClose, onSuccess }) {
 
     try {
       const submitPayload = JSON.stringify({
+        user_id: user?.id,
+        user_email: user?.email,
         tier: targetTier,
         full_name: fullName || user?.full_name || 'Trader',
         phone: phone || user?.phone || '',
@@ -184,12 +195,18 @@ export default function KycModal({ user, onClose, onSuccess }) {
         proof_of_address_data: proofAddressPreview || undefined
       });
 
+      const requestHeaders = {
+        'Content-Type': 'application/json',
+        ...(user?.id ? { 'Authorization': `Bearer ${user.id}:${user.email || ''}` } : {})
+      };
+
       const executeSubmit = async () => {
         let response;
         try {
           response = await fetch('/api/kyc.php?action=submit', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: requestHeaders,
+            credentials: 'include',
             body: submitPayload
           });
         } catch (_) {
@@ -200,7 +217,8 @@ export default function KycModal({ user, onClose, onSuccess }) {
           try {
             const nodeResponse = await fetch('/api/kyc/submit', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: requestHeaders,
+              credentials: 'include',
               body: submitPayload
             });
             if (nodeResponse.ok || !response) {

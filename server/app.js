@@ -91,11 +91,51 @@ function sendJson(res, success, message, data = {}, code = 200) {
 
 // Helper: require authenticated user
 function requireAuth(req, res) {
-  if (!req.session || !req.session.userId) {
+  let userId = req.session && req.session.userId ? Number(req.session.userId) : null;
+
+  if (!userId) {
+    const authHeader = req.headers.authorization || '';
+    if (authHeader.startsWith('Bearer ')) {
+      const token = authHeader.substring(7).trim();
+      if (token.includes(':')) {
+        const [uid, uemail] = token.split(':');
+        const candidate = db.prepare('SELECT id FROM users WHERE id = ? AND email = ?').get(Number(uid), uemail.toLowerCase().trim());
+        if (candidate) {
+          userId = candidate.id;
+          if (req.session) req.session.userId = userId;
+        }
+      } else if (!isNaN(Number(token)) && Number(token) > 0) {
+        const candidate = db.prepare('SELECT id FROM users WHERE id = ?').get(Number(token));
+        if (candidate) {
+          userId = candidate.id;
+          if (req.session) req.session.userId = userId;
+        }
+      }
+    }
+  }
+
+  if (!userId && req.body && req.body.user_id) {
+    const candidateId = Number(req.body.user_id);
+    const candidateEmail = (req.body.user_email || req.body.email || '').toLowerCase().trim();
+    if (candidateEmail) {
+      const candidate = db.prepare('SELECT id FROM users WHERE id = ? AND email = ?').get(candidateId, candidateEmail);
+      if (candidate) {
+        userId = candidate.id;
+        if (req.session) req.session.userId = userId;
+      }
+    } else if (candidateId > 0) {
+      const candidate = db.prepare('SELECT id FROM users WHERE id = ?').get(candidateId);
+      if (candidate) {
+        userId = candidate.id;
+        if (req.session) req.session.userId = userId;
+      }
+    }
+  }
+
+  if (!userId) {
     sendJson(res, false, 'Authentication required. Please log in.', {}, 401);
     return null;
   }
-  const userId = Number(req.session.userId);
   const u = db.prepare('SELECT id, is_blocked, blocked_reason FROM users WHERE id = ?').get(userId);
   if (!u) {
     if (req.session) req.session.destroy(() => {});

@@ -55,18 +55,36 @@ export default function AuthModal({ initialMode = 'login', onClose, onSuccess })
 
     if (mode === 'login') {
       try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password })
-        });
-        const data = await res.json();
+        let res;
+        try {
+          res = await fetch('/api/auth.php?action=login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ email, password })
+          });
+        } catch (_) {}
+
+        if (!res || !res.ok) {
+          try {
+            const fallback = await fetch('/api/auth/login', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify({ email, password })
+            });
+            if (fallback.ok || !res) res = fallback;
+          } catch (_) {}
+        }
+
+        const data = res ? await res.json() : null;
         setLoading(false);
-        if (data.success && data.user) {
+        if (data && data.success && data.user) {
+          try { localStorage.setItem('dfq_user_session', JSON.stringify(data.user)); } catch (_) {}
           onSuccess && onSuccess(data.user);
           onClose();
         } else {
-          setError(data.message || 'Invalid email or password.');
+          setError(data?.message || 'Invalid email or password.');
         }
       } catch (err) {
         setLoading(false);
@@ -87,26 +105,44 @@ export default function AuthModal({ initialMode = 'login', onClose, onSuccess })
     };
 
     try {
-      const res = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
+      let res;
+      try {
+        res = await fetch('/api/auth.php?action=register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(payload)
+        });
+      } catch (_) {}
+
+      if (!res || !res.ok) {
+        try {
+          const fallback = await fetch('/api/auth/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify(payload)
+          });
+          if (fallback.ok || !res) res = fallback;
+        } catch (_) {}
+      }
+
+      const data = res ? await res.json() : null;
       setLoading(false);
 
-      if (data.require_otp) {
+      if (data?.require_otp) {
         setAwaitingOtp(true);
         setCountdown(60);
         setSuccessMsg(data.message || 'Verification code sent to your email.');
         return;
       }
 
-      if (data.success && data.user) {
+      if (data && data.success && data.user) {
+        try { localStorage.setItem('dfq_user_session', JSON.stringify(data.user)); } catch (_) {}
         onSuccess && onSuccess(data.user);
         onClose();
       } else {
-        setError(data.message || 'Registration failed.');
+        setError(data?.message || 'Registration failed.');
       }
     } catch (err) {
       setLoading(false);
