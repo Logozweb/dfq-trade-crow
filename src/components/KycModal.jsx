@@ -32,7 +32,12 @@ export default function KycModal({ user, onClose, onSuccess }) {
   useEffect(() => {
     let isMounted = true;
     fetch('/api/kyc.php?action=status')
-      .then(r => (!r.ok && r.status === 404 ? fetch('/api/kyc/status') : r))
+      .then(r => {
+        if (!r.ok) {
+          return fetch('/api/kyc/status').catch(() => r);
+        }
+        return r;
+      })
       .then(r => r.json())
       .then(json => {
         if (isMounted && json.success) {
@@ -180,17 +185,30 @@ export default function KycModal({ user, onClose, onSuccess }) {
       });
 
       const executeSubmit = async () => {
-        let response = await fetch('/api/kyc.php?action=submit', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: submitPayload
-        });
-        if (!response.ok && response.status === 404) {
-          response = await fetch('/api/kyc/submit', {
+        let response;
+        try {
+          response = await fetch('/api/kyc.php?action=submit', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: submitPayload
           });
+        } catch (_) {
+          // Network failure on php endpoint, proceed to fallback
+        }
+
+        if (!response || !response.ok) {
+          try {
+            const nodeResponse = await fetch('/api/kyc/submit', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: submitPayload
+            });
+            if (nodeResponse.ok || !response) {
+              response = nodeResponse;
+            }
+          } catch (_) {
+            // Keep original response if fallback fails as well
+          }
         }
         return response;
       };

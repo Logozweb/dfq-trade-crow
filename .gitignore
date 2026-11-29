@@ -18,6 +18,7 @@ uploads/kyc_*
 # Environment & OS
 .env
 .env.local
+api/config.local.php
 .DS_Store
 Thumbs.db
 

@@ -1,5 +1,7 @@
-CREATE DATABASE IF NOT EXISTS dfqtrade_crowdb CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE dfqtrade_crowdb;
+-- Uncomment the next two lines ONLY if you are running as root on a local/dedicated MySQL server.
+-- On cPanel / Shared Hosting, create your database in cPanel first, select it in phpMyAdmin, and import this file directly.
+-- CREATE DATABASE IF NOT EXISTS dfqtrade_crowdb CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+-- USE dfqtrade_crowdb;
 
 CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
