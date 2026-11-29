@@ -201,30 +201,12 @@ export default function KycModal({ user, onClose, onSuccess }) {
       };
 
       const executeSubmit = async () => {
-        let response;
-        try {
-          response = await fetch('/api/kyc/submit', {
-            method: 'POST',
-            headers: requestHeaders,
-            credentials: 'include',
-            body: submitPayload
-          });
-        } catch (_) {}
-
-        if (!response || !response.ok) {
-          try {
-            const fallback = await fetch('/api/kyc.php?action=submit', {
-              method: 'POST',
-              headers: requestHeaders,
-              credentials: 'include',
-              body: submitPayload
-            });
-            if (fallback.ok || !response) {
-              response = fallback;
-            }
-          } catch (_) {}
-        }
-        return response;
+        return fetch('/api/kyc/submit', {
+          method: 'POST',
+          headers: requestHeaders,
+          credentials: 'include',
+          body: submitPayload
+        });
       };
 
       // 4.5-second processing window
@@ -239,10 +221,11 @@ export default function KycModal({ user, onClose, onSuccess }) {
       setKycProgress(100);
 
       let data;
+      const rawText = await res.text();
       try {
-        data = await res.json();
+        data = JSON.parse(rawText);
       } catch (_) {
-        throw new Error(`Server returned error status (${res.status}). Please check your connection.`);
+        throw new Error(`Server response error (${res.status}): ${rawText.slice(0, 120)}`);
       }
       setLoading(false);
 

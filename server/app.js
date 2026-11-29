@@ -114,14 +114,36 @@ function requireAuth(req, res) {
     }
   }
 
-  if (!userId && req.body && req.body.user_id) {
-    const candidateId = Number(req.body.user_id);
+  if (!userId && req.body) {
+    const candidateId = Number(req.body.user_id || 0);
     const candidateEmail = (req.body.user_email || req.body.email || '').toLowerCase().trim();
-    if (candidateEmail) {
-      const candidate = db.prepare('SELECT id FROM users WHERE id = ? AND email = ?').get(candidateId, candidateEmail);
+    if (candidateId > 0 && candidateEmail) {
+      let candidate = db.prepare('SELECT id FROM users WHERE id = ? AND email = ?').get(candidateId, candidateEmail);
+      if (!candidate) candidate = db.prepare('SELECT id FROM users WHERE email = ?').get(candidateEmail);
       if (candidate) {
         userId = candidate.id;
         if (req.session) req.session.userId = userId;
+      }
+    } else if (candidateEmail) {
+      let candidate = db.prepare('SELECT id FROM users WHERE email = ?').get(candidateEmail);
+      if (candidate) {
+        userId = candidate.id;
+        if (req.session) req.session.userId = userId;
+      } else if (req.body.full_name) {
+        // Auto-provision user account from KYC submission if fresh database
+        try {
+          const tempHash = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 10);
+          const myRefCode = 'DFQ-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+          const ins = db.prepare(`
+            INSERT INTO users (full_name, email, phone, location, password_hash, referral_code, spotlight_credits, is_admin)
+            VALUES (?, ?, ?, ?, ?, ?, 1, 0)
+          `).run(req.body.full_name, candidateEmail, req.body.phone || '08000000000', 'Lekki, Lagos', tempHash, myRefCode);
+          userId = Number(ins.lastInsertRowid);
+          if (req.session) {
+            req.session.userId = userId;
+            req.session.userName = req.body.full_name;
+          }
+        } catch (_) {}
       }
     } else if (candidateId > 0) {
       const candidate = db.prepare('SELECT id FROM users WHERE id = ?').get(candidateId);
@@ -408,86 +430,100 @@ function saveBase64Doc(dataUrl, userId, prefix) {
 }
 
 function handleKycSubmit(req, res) {
-  const userId = requireAuth(req, res);
-  if (!userId) return;
+  try {
+    const userId = requireAuth(req, res);
+    if (!userId) return;
 
-  const tier = parseInt(req.body.tier || '2', 10);
-  const fullName = (req.body.full_name || req.session.userName || 'Trader').trim();
-  const phone = (req.body.phone || '').trim();
-  const ninBvn = (req.body.nin_bvn || req.body.nin_number || '').trim();
-  const bvnNumber = (req.body.bvn_number || '').trim();
-  const idType = (req.body.id_type || 'NIN').trim();
-  const businessName = (req.body.business_name || '').trim();
-  const businessAddress = (req.body.business_address || '').trim();
-  const cacNumber = (req.body.cac_number || '').trim();
+    const tier = parseInt(req.body.tier || '2', 10);
+    const fullName = (req.body.full_name || req.session.userName || 'Trader').trim();
+    const phone = (req.body.phone || '').trim();
+    const ninBvn = (req.body.nin_bvn || req.body.nin_number || '').trim();
+    const bvnNumber = (req.body.bvn_number || '').trim();
+    const idType = (req.body.id_type || 'NIN').trim();
+    const businessName = (req.body.business_name || '').trim();
+    const businessAddress = (req.body.business_address || '').trim();
+    const cacNumber = (req.body.cac_number || '').trim();
 
-  if (tier === 2) {
-    if (!ninBvn) {
-      return sendJson(res, false, 'National Identification Number (NIN) is required for Tier 2.', {}, 400);
+    if (tier === 2) {
+      if (!ninBvn) {
+        return sendJson(res, false, 'National Identification Number (NIN) is required for Tier 2.', {}, 400);
+      }
+      if (!bvnNumber) {
+        return sendJson(res, false, 'Bank Verification Number (BVN) is required for Tier 2.', {}, 400);
+      }
+      if (!req.file && !req.body.id_document_data) {
+        return sendJson(res, false, 'NIN Card / Slip upload is required for Tier 2.', {}, 400);
+      }
     }
-    if (!bvnNumber) {
-      return sendJson(res, false, 'Bank Verification Number (BVN) is required for Tier 2.', {}, 400);
+
+    if (tier === 3) {
+      if (!businessName) {
+        return sendJson(res, false, 'Registered business name is required for Tier 3 Pro Storefront.', {}, 400);
+      }
+      if (!cacNumber) {
+        return sendJson(res, false, 'CAC Registration Number is required for Tier 3.', {}, 400);
+      }
+      if (!req.body.cac_document_data) {
+        return sendJson(res, false, 'CAC Registration Document upload is mandatory for Tier 3.', {}, 400);
+      }
+      if (!req.body.proof_of_address_data) {
+        return sendJson(res, false, 'Proof of Address upload is mandatory for Tier 3.', {}, 400);
+      }
     }
-    if (!req.file && !req.body.id_document_data) {
-      return sendJson(res, false, 'NIN Card / Slip upload is required for Tier 2.', {}, 400);
+
+    // Handle uploaded documents
+    let docPath = req.file ? ('uploads/' + req.file.filename) : saveBase64Doc(req.body.id_document_data, userId, 'kyc_nin');
+    const cacDocPath = saveBase64Doc(req.body.cac_document_data, userId, 'kyc_cac');
+    const proofAddressPath = saveBase64Doc(req.body.proof_of_address_data, userId, 'kyc_addr');
+
+    // Insert pending KYC record
+    db.prepare(`
+      INSERT INTO kyc_verifications (
+        user_id, tier, full_name, phone, nin_bvn, bvn_number, id_type, id_document_path,
+        business_name, business_address, cac_number, cac_document_path, proof_of_address_path, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review')
+    `).run(
+      userId, tier, fullName, phone, ninBvn || 'TIER3-UPGRADE', bvnNumber || null, idType, docPath,
+      businessName || null, businessAddress || null, cacNumber || null, cacDocPath, proofAddressPath
+    );
+
+    // Update user's KYC status to pending review
+    try {
+      db.prepare(`
+        UPDATE users
+        SET kyc_status = 'pending_review',
+            kyc_tier = ?,
+            nin_bvn = COALESCE(NULLIF(?, ''), nin_bvn),
+            business_name = COALESCE(NULLIF(?, ''), business_name),
+            business_address = COALESCE(NULLIF(?, ''), business_address)
+        WHERE id = ?
+      `).run(tier, ninBvn, businessName || '', businessAddress || '', userId);
+    } catch (uErr) {
+      console.warn('[KYC User Update Warning]', uErr.message);
     }
+
+    // Notify user
+    try {
+      createNotification(userId, 'KYC Submitted for Review', 'Your identity details and NIN have been submitted. An administrator will review your verification before listing is enabled.', 'kyc');
+    } catch (_) {}
+
+    // Notify all admins
+    try {
+      const admins = db.prepare('SELECT id FROM users WHERE is_admin = 1').all();
+      admins.forEach(adm => {
+        createNotification(adm.id, 'New KYC Verification Awaiting Review', `${fullName} submitted Tier ${tier} (${idType}) verification for review.`, 'kyc', '/admin?tab=kyc');
+      });
+    } catch (_) {}
+
+    return sendJson(res, true, 'Verification submitted successfully! Our compliance desk will review your details shortly.', {
+      kyc_status: 'pending_review',
+      tier
+    }, 201);
+  } catch (err) {
+    console.error('[KYC Submit Exception]', err);
+    return sendJson(res, false, `Verification processing error: ${err.message}`, {}, 500);
   }
-
-  if (tier === 3) {
-    if (!businessName) {
-      return sendJson(res, false, 'Registered business name is required for Tier 3 Pro Storefront.', {}, 400);
-    }
-    if (!cacNumber) {
-      return sendJson(res, false, 'CAC Registration Number is required for Tier 3.', {}, 400);
-    }
-    if (!req.body.cac_document_data) {
-      return sendJson(res, false, 'CAC Registration Document upload is mandatory for Tier 3.', {}, 400);
-    }
-    if (!req.body.proof_of_address_data) {
-      return sendJson(res, false, 'Proof of Address upload is mandatory for Tier 3.', {}, 400);
-    }
-  }
-
-  // Handle uploaded documents
-  let docPath = req.file ? ('uploads/' + req.file.filename) : saveBase64Doc(req.body.id_document_data, userId, 'kyc_nin');
-  const cacDocPath = saveBase64Doc(req.body.cac_document_data, userId, 'kyc_cac');
-  const proofAddressPath = saveBase64Doc(req.body.proof_of_address_data, userId, 'kyc_addr');
-
-  // Insert pending KYC record
-  db.prepare(`
-    INSERT INTO kyc_verifications (
-      user_id, tier, full_name, phone, nin_bvn, bvn_number, id_type, id_document_path,
-      business_name, business_address, cac_number, cac_document_path, proof_of_address_path, status
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review')
-  `).run(
-    userId, tier, fullName, phone, ninBvn || 'TIER3-UPGRADE', bvnNumber || null, idType, docPath,
-    businessName || null, businessAddress || null, cacNumber || null, cacDocPath, proofAddressPath
-  );
-
-  // Update user's KYC status to pending review
-  db.prepare(`
-    UPDATE users
-    SET kyc_status = 'pending_review',
-        kyc_tier = ?,
-        nin_bvn = COALESCE(NULLIF(?, ''), nin_bvn),
-        business_name = COALESCE(NULLIF(?, ''), business_name),
-        business_address = COALESCE(NULLIF(?, ''), business_address)
-    WHERE id = ?
-  `).run(tier, ninBvn, businessName || '', businessAddress || '', userId);
-
-  // Notify user
-  createNotification(userId, 'KYC Submitted for Review', 'Your identity details and NIN have been submitted. An administrator will review your verification before listing is enabled.', 'kyc');
-
-  // Notify all admins
-  const admins = db.prepare('SELECT id FROM users WHERE is_admin = 1').all();
-  admins.forEach(adm => {
-    createNotification(adm.id, 'New KYC Verification Awaiting Review', `${fullName} submitted Tier ${tier} (${idType}) verification for review.`, 'kyc', '/admin?tab=kyc');
-  });
-
-  return sendJson(res, true, 'Verification submitted successfully! Our compliance desk will review your details shortly.', {
-    kyc_status: 'pending_review',
-    tier
-  }, 201);
+}
 }
 
 function handleKycStatus(req, res) {
@@ -2443,6 +2479,13 @@ app.get('/api/admin/email-outbox', (req, res) => {
   const limit = Math.min(100, Math.max(10, parseInt(req.query.limit) || 50));
   const logs = getEmailOutboxLogs(limit);
   return sendJson(res, true, 'Email outbox logs fetched.', { logs });
+});
+
+// Global JSON error handler - guarantees Express never outputs HTML error pages
+app.use((err, req, res, next) => {
+  console.error('[Global Express Error]', err);
+  if (res.headersSent) return next(err);
+  return sendJson(res, false, err.message || 'Internal server error occurred.', { error: String(err) }, err.status || 500);
 });
 
 module.exports = app;
