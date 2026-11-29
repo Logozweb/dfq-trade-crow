@@ -482,6 +482,16 @@ function handleKycSubmit(req, res) {
     const cacDocPath = saveBase64Doc(req.body.cac_document_data, userId, 'kyc_cac');
     const proofAddressPath = saveBase64Doc(req.body.proof_of_address_data, userId, 'kyc_addr');
 
+    // Ensure table and all columns exist on-the-fly
+    try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN bvn_number TEXT;`); } catch (_) {}
+    try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN id_type TEXT DEFAULT 'NIN';`); } catch (_) {}
+    try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN id_document_path TEXT;`); } catch (_) {}
+    try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN business_name TEXT;`); } catch (_) {}
+    try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN business_address TEXT;`); } catch (_) {}
+    try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN cac_number TEXT;`); } catch (_) {}
+    try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN cac_document_path TEXT;`); } catch (_) {}
+    try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN proof_of_address_path TEXT;`); } catch (_) {}
+
     // Insert pending KYC record
     db.prepare(`
       INSERT INTO kyc_verifications (

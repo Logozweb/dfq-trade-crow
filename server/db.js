@@ -205,6 +205,21 @@ function initSchema() {
   try { db.exec(`ALTER TABLE items ADD COLUMN redeemed_at DATETIME;`); } catch (_) {}
   try { db.exec(`ALTER TABLE trader_reviews ADD COLUMN tags TEXT;`); } catch (_) {}
 
+  // Safely ensure all columns exist on kyc_verifications
+  try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN bvn_number TEXT;`); } catch (_) {}
+  try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN id_type TEXT DEFAULT 'NIN';`); } catch (_) {}
+  try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN id_document_path TEXT;`); } catch (_) {}
+  try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN business_name TEXT;`); } catch (_) {}
+  try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN business_address TEXT;`); } catch (_) {}
+  try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN cac_number TEXT;`); } catch (_) {}
+  try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN cac_document_path TEXT;`); } catch (_) {}
+  try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN proof_of_address_path TEXT;`); } catch (_) {}
+  try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN admin_note TEXT;`); } catch (_) {}
+  try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN status TEXT DEFAULT 'pending_review';`); } catch (_) {}
+  try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN rejection_reason TEXT;`); } catch (_) {}
+  try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN reviewed_by INTEGER;`); } catch (_) {}
+  try { db.exec(`ALTER TABLE kyc_verifications ADD COLUMN reviewed_at DATETIME;`); } catch (_) {}
+
   // Seed demo user if not exists
   const userCheck = db.prepare('SELECT id FROM users WHERE email = ?').get('demo@dfqtradecrow.com');
   let demoUserId = userCheck ? userCheck.id : null;
