@@ -1,9 +1,0 @@
-# DFQ Trade Crow - Pure Node.js cPanel Configuration
-<IfModule mod_rewrite.c>
-  RewriteEngine On
-  RewriteBase /
-
-  # Pass Authorization header through to Node.js application
-  RewriteCond %{HTTP:Authorization} ^(.*)
-  RewriteRule .* - [e=HTTP_AUTHORIZATION:%1]
-</IfModule>
